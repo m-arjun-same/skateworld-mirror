@@ -8,40 +8,47 @@
 <style>
   *, *::before, *::after { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
-  body { font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1c2430; background: #f4f6f9; }
-  .wrap { display: flex; flex-direction: column; min-height: 100%; max-width: 1180px; margin: 0 auto; }
-  .stage { position: relative; height: 52vh; min-height: 280px; background: #e7ebf0; }
+  body { font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1c2430; background: #f4f6f9; overflow-x: hidden; }
+  .wrap { display: flex; flex-direction: column; min-height: 100%; max-width: 1280px; margin: 0 auto; }
+  .stage { position: relative; height: 58vh; min-height: 300px; background: #8fd2e0; overflow: hidden; }
   #view { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
   #status { position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 20px); padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.88); font-size: 13px; overflow-wrap: anywhere; }
   #status.bad { background: #ffe1dc; color: #8a1c0c; border-radius: 10px; }
   #tris { position: absolute; right: 10px; top: 10px; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.88); font-size: 13px; }
-  .panel { padding: 14px 12px 28px; min-width: 0; }
+  .panel { padding: 14px 12px 28px; min-width: 0; width: 100%; }
   h1 { font-size: 18px; margin: 0 0 2px; }
-  .note { margin: 0 0 12px; color: #566273; font-size: 13px; }
-  .row { display: grid; grid-template-columns: 62px 40px minmax(0, 1fr) 40px; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .note { margin: 0 0 12px; color: #566273; font-size: 13px; overflow-wrap: anywhere; }
+  .row { display: grid; grid-template-columns: 70px 40px minmax(0, 1fr) 40px; gap: 6px; align-items: center; margin-bottom: 6px; }
   .row.sub { margin-top: -2px; margin-bottom: 10px; }
   .row.sub .tag { color: #7a8697; font-size: 12px; }
   .tag { font-weight: 600; font-size: 13px; }
   .name { min-width: 0; padding: 8px 10px; border-radius: 10px; background: #fff; border: 1px solid #dbe0e8; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row.sub .name { padding: 5px 10px; font-size: 13px; }
+  #eye-colour { border-width: 2px; }
   button, select { font: inherit; color: inherit; }
   button { min-height: 38px; border-radius: 10px; border: 1px solid #c9d0db; background: #fff; cursor: pointer; }
   .row.sub button { min-height: 30px; }
   button:disabled { opacity: .35; cursor: default; }
   button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #2f6fed; outline-offset: 2px; }
-  .wide { width: 100%; margin: 4px 0 14px; font-weight: 600; }
-  h2 { font-size: 14px; margin: 14px 0 8px; }
+  .wide { width: 100%; margin: 4px 0 10px; font-weight: 600; }
+  h2 { font-size: 14px; margin: 16px 0 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .chips button { padding: 0 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chips button[aria-pressed="true"], #lineup[aria-pressed="true"] { background: #1c2430; color: #fff; border-color: #1c2430; }
   .clip { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; gap: 6px; margin-bottom: 8px; }
   select { width: 100%; min-width: 0; min-height: 38px; border-radius: 10px; border: 1px solid #c9d0db; background: #fff; padding: 0 8px; }
   .line { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 8px; font-size: 13px; }
   .line input[type=range] { flex: 1 1 120px; min-width: 0; }
   .line button { padding: 0 14px; }
-  .small { color: #566273; font-size: 12px; margin: 0 0 6px; }
+  .slide { display: grid; grid-template-columns: 108px minmax(0, 1fr) 40px; gap: 8px; align-items: center; margin-bottom: 4px; font-size: 13px; }
+  .slide input { width: 100%; min-width: 0; }
+  .slide span { text-align: right; font-variant-numeric: tabular-nums; }
+  .small { color: #566273; font-size: 12px; margin: 0 0 6px; overflow-wrap: anywhere; }
   a { color: #1f55c4; }
   @media (min-width: 860px) {
     .wrap { flex-direction: row; height: 100%; }
     .stage { flex: 1 1 auto; height: auto; min-height: 0; }
-    .panel { flex: 0 0 380px; overflow-y: auto; }
+    .panel { flex: 0 0 400px; width: 400px; overflow-y: auto; }
   }
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
@@ -56,9 +63,17 @@
 
   <div class="panel">
     <h1>Character lab</h1>
-    <p class="note">Study page, not affiliated with Shopify. The rider, clothes, board and motions are Shopify's files from the BFCM 2026 skate game, put together here by our own small script. Drag to turn, pinch or scroll to zoom.</p>
+    <p class="note">Study page, not affiliated with Shopify. The rider, most clothes, the board and the motions are Shopify's files from the BFCM 2026 skate game. The drawn look, the body shapes and every piece marked "(own)" are made by us. Drag to turn, pinch or scroll to zoom.</p>
 
+    <h2>Cast</h2>
+    <div class="chips" id="cast"></div>
+    <p class="small" id="castnote"></p>
+    <button class="wide" id="lineup" aria-pressed="false">Line-up of the whole cast</button>
+
+    <h2>Pieces</h2>
     <div class="row"><span class="tag">Head</span><button id="head-prev" aria-label="Previous head">&lsaquo;</button><span class="name" id="head-name">-</span><button id="head-next" aria-label="Next head">&rsaquo;</button></div>
+    <div class="row sub"><span class="tag">Eyes</span><button id="eye-style-prev" aria-label="Previous eye style">&lsaquo;</button><span class="name" id="eye-style">-</span><button id="eye-style-next" aria-label="Next eye style">&rsaquo;</button></div>
+    <div class="row sub"><span class="tag">Eye colour</span><button id="eye-colour-prev" aria-label="Previous eye colour">&lsaquo;</button><span class="name" id="eye-colour">-</span><button id="eye-colour-next" aria-label="Next eye colour">&rsaquo;</button></div>
 
     <div class="row"><span class="tag">Top</span><button id="top-prev" aria-label="Previous top">&lsaquo;</button><span class="name" id="top-name">-</span><button id="top-next" aria-label="Next top">&rsaquo;</button></div>
     <div class="row sub"><span class="tag">Colour</span><button id="top-way-prev" aria-label="Previous top colour">&lsaquo;</button><span class="name" id="top-way">-</span><button id="top-way-next" aria-label="Next top colour">&rsaquo;</button></div>
@@ -69,9 +84,22 @@
     <div class="row"><span class="tag">Feet</span><button id="feet-prev" aria-label="Previous shoes">&lsaquo;</button><span class="name" id="feet-name">-</span><button id="feet-next" aria-label="Next shoes">&rsaquo;</button></div>
     <div class="row sub"><span class="tag">Colour</span><button id="feet-way-prev" aria-label="Previous shoe colour">&lsaquo;</button><span class="name" id="feet-way">-</span><button id="feet-way-next" aria-label="Next shoe colour">&rsaquo;</button></div>
 
+    <div class="row"><span class="tag">Add-ons</span><button id="extras-prev" aria-label="Previous add-on set">&lsaquo;</button><span class="name" id="extras-name">-</span><button id="extras-next" aria-label="Next add-on set">&rsaquo;</button></div>
     <div class="row"><span class="tag">Board</span><button id="board-prev" aria-label="Previous deck">&lsaquo;</button><span class="name" id="board-name">-</span><button id="board-next" aria-label="Next deck">&rsaquo;</button></div>
 
     <button class="wide" id="random">Random outfit</button>
+
+    <h2>Body shape</h2>
+    <select id="shape-preset" aria-label="Body shape preset"></select>
+    <div id="shape" style="margin-top:8px"></div>
+    <p class="small">The board is never scaled and the feet stay where the motion puts them. Hands follow the new arms, so grabs can miss the board on changed bodies.</p>
+
+    <h2>Look</h2>
+    <div class="line">
+      <label><input type="checkbox" id="drawn" checked> Drawn look</label>
+      <label><input type="checkbox" id="inklines" checked> Ink lines</label>
+      <label><input type="checkbox" id="bands" checked> Shadow band</label>
+    </div>
 
     <h2>Motion</h2>
     <div class="clip"><button id="clip-prev" aria-label="Previous motion">&lsaquo;</button><select id="clip" aria-label="Motion"><option>Loading</option></select><button id="clip-next" aria-label="Next motion">&rsaquo;</button></div>
@@ -86,9 +114,9 @@
       <span id="speed-val">1.00x</span>
     </div>
     <p class="small" id="clipcount"></p>
-    <p class="small">Not shown here: the faces (the game draws eyes on each head with its own shader), deck graphics and clothing prints. Colours come from the game's own colour table. Notes: <a href="https://github.com/m-arjun-same/skateworld-mirror/blob/main/STUDY.md">STUDY.md</a>.</p>
+    <p class="small">In jump tricks the board stays at the ground while the feet lift: the clips hold only the motion relative to the rider's root, and the game's physics adds the jump itself. Not copied from the game: bloom, cloth wind, cast shadows on the rider, four of the fifteen eye styles. Notes: <a href="https://github.com/m-arjun-same/skateworld-mirror/blob/main/STUDY.md">STUDY.md</a>.</p>
   </div>
 </div>
-<script type="module" src="./lab.js?v=4"></script>
+<script type="module" src="./lab.js?v=5"></script>
 </body>
 </html>
