@@ -262,64 +262,86 @@ own skeleton and 4 animations. In the game they are labelled as bots
 ("Lifeguard Bot", "Shipping Bot", "Deck Bot", "Ice Cream Bot", "Tailor
 Bot").
 
-### Character lab
+### Character lab (rebuilt 11 December 2026: own-made on the kept skeleton)
 
-`/lab/` on this site is a page of our own code (three.js 0.182, WebGL,
-plain GLSL; the stock meshoptimizer decoder) that puts the rider together
-from these files, swaps pieces and colourways, plays any clip, and draws
-it with our own version of the game's look (see "How the look is made").
-None of the game's scripts are loaded.
+`/lab/` on this site is a page of our own code. Everything worn and drawn
+in it is made by that code at page load: heads, tops with hands, bottoms,
+shoes, add-ons, the board, palettes, prints, deck graphics, eye shapes
+and the drawn look. None of the game's scripts, wear pieces, textures or
+tables are loaded.
 
-- `assemble.js` binds pieces by joint name and bakes colours, ink ids,
-  print and deck-graphic UVs into vertex data.
-- `look.js` is the look: flat two-band shading, prints, the ink-detail
-  sheet, visor eyes with blink, and a screen-space ink pass.
-- `shape.js` changes body shape on the same skeleton (height, legs,
-  torso, shoulders, arms, limb thickness, build, head, hands, feet) with
-  presets Tall lanky, Short stocky, Broad, Slim, Kid size. The board is
-  never scaled; feet stay where the clip puts them.
-- `cast.js` is a cast of nine characters and a line-up view.
+Kept from the game, and nothing else: the rider's skeleton
+(`Armature_V1`, 36 joints, board joints included) and its 168 motions.
+The two files are copied unchanged to `lab/rig/rider.glb` and
+`lab/rig/clips.glb`, so the lab reads nothing outside `lab/`.
+Third-party code: three.js 0.182 and the meshoptimizer decoder (still
+needed, because the motion file is meshopt-compressed).
 
-Checked without a browser, in Node with our own modules: every piece
-binds; over Push, Ollie, Kickflip and Stand Idle no cast member's bounds
-blow up; in every body preset the leg and arm ends meet the feet and
-hands, except Kid size, where a limb is up to 5 cm short in some frame
-(their own baked poses are up to 4.5 cm short in the standard body).
-Pictures were made only with a small software renderer of ours, which
-does not run the GLSL. **The shaders and the page were never run in a
+Removed from the lab in this rebuild: `lab/wearables.json` (tables read
+out of the game's script), `lab/own/` (pieces whose skin weights were
+transferred from the game's pieces), `lab/tools/` (the Python that made
+both), `lab/assemble.js`, every use of the game's rider mesh, board,
+heads, tops, bottoms, feet and its two texture sheets, the game's
+palette, colourway, eye and deck tables, and all of its piece names.
+
+Files:
+
+- `kit.js` the modelling tools (skins stretched over rounded rings,
+  extruded outlines, rounded boxes) and our skin weighting.
+- `body.js` tops, hands, bottoms and shoes; `heads.js` seven heads;
+  `extras.js` headphones, gauntlets, sling pouch, thigh holster and the
+  board; `parts.js` the list of pieces and colourways.
+- `prints.js` draws every print, deck graphic and the human face on one
+  canvas sheet.
+- `look.js` the look in our own GLSL: one hard shadow band, prints,
+  glowing eyes drawn flat on the visor screens with a blink every 3.5 s,
+  and a screen-space ink pass over per-panel id colours.
+- `shape.js` body shapes on the one skeleton (presets Tall lanky, Short
+  stocky, Broad, Slim, Kid size). The board is never scaled.
+- `character.js` one rider: binds pieces to the skeleton, applies the
+  shape, plays motions, and adds the jump the motion file leaves out.
+- `actions.js` our own actions (so far one: Walk). `cast.js` nine riders.
+
+Skin weights are our own: along each limb a plane stands at every joint,
+and a vertex slides from the bone before it to the bone after it over a
+few centimetres with a smooth ramp; trouser tops blend left and right
+legs across the middle; heads, hands and shoe bodies ride one joint.
+Nothing was transferred from the game's pieces.
+
+Motion findings used by the lab:
+
+- "Ride Idle" is the standing-on-the-board motion and is the default.
+  "Stand Idle" is an off-board motion: the rider stands on the ground
+  with the board 44 cm to the side. The first lab used it as the default,
+  which is why the rider was not on the board.
+- No clip moves the root. In jump tricks the clip rotates the board about
+  its middle and lifts the feet; the game's physics supplies the height.
+  Without it the tail goes up to 40 cm under the ground (Hardflip). The
+  lab lifts the root each frame so the board's lowest point (tail, nose
+  or wheels) rests on the ground, and adds a jump arc over each stretch
+  where both feet are above their standing height. Checked in Node: the
+  board's lowest point is at 0.0 cm in Ollie, Kickflip, 360 Flip,
+  Impossible, Hardflip, 360 Shuv and Varial Kickflip. The Noseslide and
+  Bluntslide clips, made for a ledge, still put the board up to 6 cm
+  under the lab's flat ground.
+
+Checked without a browser, in Node with our own modules: 41 built pieces,
+109,762 vertices, every vertex's weights sum to 1; cast members are
+7,560 to 12,450 triangles including the 1,368-triangle board; over all 76
+base motions and every body preset no joint leaves a 4 m box; in Ride
+Idle the soles stay within 2.8 cm of the deck top for every preset (the
+motion itself rocks the feet by that much); limbs meet feet and hands in
+every preset except Short stocky (up to 4.6 cm short) and Kid size (up
+to 12.6 cm short in the widest stances). Pictures were made only with a
+small software renderer of ours, which does not run the GLSL or draw the
+prints. **The shaders, the canvas prints and the page were never run in a
 browser on the machine that built them.**
 
-In jump tricks (Ollie, Kickflip) the board stays at ground height while
-the feet rise: those clips have no Root track, and the game's physics
-adds the jump. That is the clip data, not a lab fault.
-
-### Own-made pieces
-
-Everything marked "(own)" is built from code by `lab/tools/make_own.py`
-(kit in `lab/tools/ownkit.py`; trimesh, scipy) and written to `lab/own/`
-with `own.json`. They are our designs; from the mirror they take only
-the skeleton (joint order and inverse bind matrices copied from the
-rider file) and, for clothes, skin weights copied from the six nearest
-vertices of a mirror piece (hoodie, jeans jacket, baggy, boots).
-
-- Masks: Dome, Slab, Crest, Facet mask. Rigid on the Head joint, with a
-  neck column and seat ring that tuck into the collar, a visor screen
-  and their own eye style and colour.
-- Tops with arms and blocky hands: Panel jacket, Crop bomber. Bottom:
-  Cargo trousers. Shoes: Block boots.
-- Add-ons: Collar (Chest joint), Gauntlets with claws (forearm and hand
-  joints).
-- Decks "Night pink" and "Signal": our colour sets on the mirror's board
-  mesh, no graphic.
-
-Honest state: the shapes are simple (lofted tubes, hulls, boxes), far
-below the mirror's modelling. Copied weights hold together through the
-test clips, but hems crumple where a ring crosses two weight regions,
-and the own hands are stiff mitts. `make_own.py` needs reference dumps of
-the mirror's decoded pieces (made by a Node script outside the repo), so
-it does not re-run from the repo alone.
-
 ## How the look is made (ink, flat shading, eyes, prints)
+
+Note: this section records how the game does it, and "the lab" in it
+means the first lab, which copied these rules and has been removed. The
+current lab uses none of these numbers, tables or textures.
 
 Read on 11 December 2026 as text from the `World`, `VirtualShadows` and
 `Game` scripts and from the piece files parsed as data. Nothing was run.
@@ -434,6 +456,250 @@ mesh, not a separate piece.
 - Cloth wind and the "virtual shadows" on the character.
 - How the game picks the rider's blink seed and moods (happy on a trick
   landing, etc.).
+
+## How the motions are made
+
+Measured from `clips-Cp8eKOfk.glb` (168 clips) and `rider-8hLA3rnq.glb` (36 joints) by parsing the files as data in Node. Nothing from the game's scripts was run. "Originals" means the 76 clips without a `__switch` / `__turned` suffix. Angles are degrees, lengths centimetres, "frame" means 1/24 s. Where something was not measured it says so. None of this was checked by looking at a rendered picture.
+
+### 1. Keys, frame rate, storage
+
+| Item | Measured |
+|---|---|
+| Interpolation | LINEAR on 5,848 samplers, STEP on 354, CUBICSPLINE on none. Every STEP sampler is a one-key constant track, so in practice everything animated is linear. |
+| Baked or sparse | Baked: one key on every frame for every animated track. No sparse hand keys survive in the file. |
+| Frame rate | 38 of 76 originals are exactly 24 keys/s (all the long ones: Ride Idle, Push, Stand Idle, landings, grinds, manuals, flips). 2 are 48/s (BS/FS Noseslide). The 10 grab holds are about 31/s with uneven durations (e.g. Indy 0.934 s, 30 keys). The 20 grab intro/outro clips are 60/s with a short last step. The 8 slide enter/exit clips mix 60/s and 120/s steps (34 keys in 0.458 s). Two flips have a few extra keys (Hardflip 20/21, Varial Kickflip 28/29). |
+| Keys per second per animated track | 32.7 on average over the originals (24 for the main body of work). |
+| Time arrays | Each clip uses 2 time arrays: one shared by all of its animated tracks, one single-key array for its constant tracks (two clips use 3). Clips of equal length share arrays: 73 time arrays serve all 168 clips. |
+| Tracks per clip | 29 animated + 7 constant on average. Ride Idle is the exception: 70 tracks (30 animated, 40 one-key constants that pin every other joint, including all board joints). |
+| Channel types | 4,282 rotation, 1,895 translation, 25 scale. Scale appears only on Leg_IK L/R and Board in the four landing clips (0.89 to 1.05, a squash) and on Hip in one switch twin. |
+| Number format | Rotations are 16-bit normalised quaternions (about 0.004° steps), positions and times are 32-bit floats. The file is meshopt-compressed. |
+| Root | Never keyed, in any clip. All world travel comes from the game, not the clips. |
+
+### 2. Which joints are keyed, by family
+
+Counts are "clips where the track really moves / clips in the family" (a track that exists but never changes counts as not moving).
+
+| Family (clips) | Length s (min / median / max) | Hip p,q | Spine1 | Spine2 | Chest | Neck / Head | FK legs, FK arms | Leg_IK p,q | toe | Leg_Target p | Hand_IK p,q | Arm_IK p | Board p / q | Deck q |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Ride Idle, Stand Idle (2) | 5.79 / 9.46 / 9.46 | 2 | 1 | 1 | 2 | 1 / 2 | 2, 2 | 2 | 2 | 2 | 2 | 2 | 1 / 1 | 1 |
+| Push, Slow Stop, Brake (3) | 0.67 / 0.83 / 2.17 | 3 | 1 | 0 | 3 | 2 / 3 | 3, 3 | 3 | 3 | 3 | 3 | 2 | 3 / 1 | 1 |
+| Flip tricks (7) | 0.46 / 0.75 / 0.79 | 7 | 3 | 6 | 7 | 7 / 7 | 7, 7 | 7 | 3 | 7 | 7 | 7 | 7 / 7 | 0 |
+| Grab holds (10) | 0.71 / 0.77 / 0.93 | 10 (q 9) | 6 | 6 | 8 | 5 / 8 | 10, 10 | 10 (q 8) | 2 | 1 | 10 (q 8) | 0 | 10 / 9 | 0 |
+| Grab intro/outro (20) | 0.30 / 0.40 / 0.47 | 20 | 20 | 12 | 20 | 20 / 20 | 20, 20 | 20 | 20 | 20 | 20 | 20 | 20 / 20 | 20 |
+| Grinds and slides (14) | 1.42 / 1.88 / 2.75 | 14 | 3 | 2 | 14 | 7 / 13 | 14, 14 | 14 | 2 | 13 | 14 | 13 | 10 / 12 | 8 |
+| Slide enter/exit (8) | 0.46 | 8 | 8 | 0 | 8 | 8 / 8 | 8, 8 | 8 | 8 | 8 | 8 | 8 | 8 / 8 | 0 |
+| Manuals (2) | 2.62 / 2.75 | 2 | 0 | 0 | 2 | 2 / 1 | 2, 2 | 2 | 0 | 2 | 2 | 1 | 2 / 2 | 0 |
+| Landings and hits (7) | 0.38 / 0.96 / 1.50 | 7 | 3 | 2 | 7 | 6 / 7 | 7, 7 | 7 | 3 | 7 | 7 | 6 | 5 / 1 | 5 |
+| Step Off, Jump on Board, Stand Pivot (3) | 0.83 / 1.25 / 1.46 | 3 | 1 | 0 | 3 | 3 / 3 | 3, 3 | 3 | 1 | 3 | 3 | 2 | 3 / 3 | 0 |
+
+What that means in plain words:
+
+- Every clip keys the body the same way: Hip position and rotation, Chest rotation, FK rotations of both thighs, shins, upper arms and forearms, plus the control joints Leg_IK (position and rotation, carries the foot), Leg_Target (knee pole), Hand_IK (position and rotation, carries the hand) and usually Arm_IK (elbow pole).
+- So the limbs are stored twice: as baked rotations for the bones, and as the control joint the foot or hand hangs from.
+- Spine1 and especially Spine2 are mostly parked. Spine2 moves in 29 of 76 originals and its median range is 0°. The torso is really Hip + Chest, with Neck and Head on top.
+- Hand rotation (the hand's own joint) never moves in any original: the wrist is turned through Hand_IK.
+- The foot joint itself is almost never keyed (4 clips); the foot is turned through Leg_IK and the toe joint.
+- Bend joints, axles: see section 6.
+
+### 3. Loops, one-shots and chains
+
+"Closes" means first key equals last key (position within 0.02 cm; the rotation figure has a noise floor of about 1° from the 16-bit storage plus my measurement).
+
+| Kind | Clips | Evidence |
+|---|---|---|
+| Exact loops | Push, Soft Hit, 5-0 Grind, Manual, Nose Manual, Casper Slide, Nose Casper Slide, the grab holds Indy, Nose Grab, Tail Grab, Melon, Tuck Knee | first = last to 0.00–0.07 cm |
+| Near loops (visible seam of 0.2–1.7 cm, 2–7°) | Ride Idle (0.32 cm), Stand Idle (0.59 cm), 50-50, Nose Grind, Boardslides, Bluntslides, Darkslides, Noseslides, Primo Slide, Method, Mute, Stalefish, Crossbone, Judo, Stand Pivot | these rely on the player's cross-fade |
+| One-shots that end in Ride Idle's first pose | Soft Landing 1 and 2, Hard Landing 1 and 2, Hard Hit, Jump on Board | end pose equals Ride Idle frame 0 to 0.0 cm |
+| Start and end in Ride Idle's first pose | Push, Soft Hit | both ends match to 0.0–0.1 cm |
+| One-shots between the two idles | Jump on Board starts in Stand Idle frame 0 and ends in Ride Idle frame 0; Step Off ends in Stand Idle frame 0 (its start is 26.6 cm away from Ride Idle frame 0, so it is entered by blend) | |
+| Flip tricks, Ollie, Wallkick, Slow Stop, Brake | start and end 21–39 cm away from Ride Idle | they are blended in and out; they do not return to the idle pose themselves |
+
+Intro / hold / outro triples (grabs): the intro's last key matches the hold's first key and the hold's last matches the outro's first within 0.0–0.3 cm for Method, Indy, Crossbone, Nose Grab, Tail Grab, Tuck Knee and Melon. Mute, Stalefish and Judo have a seam of 1.4–3.4 cm and 8–20° there. Every intro starts from one shared pose (22.5 cm away from Ride Idle, an airborne tuck) and every outro ends in it. Each outro covers the same ground as its intro in reverse (same board sweep with opposite sign). Slides: Casper, Nose Casper and Primo enter/hold/exit join exactly (0.0–0.8 cm); "Dark Enter/Exit" do not join either Darkslide hold (38–52 cm apart), so those are blended.
+
+### 4. Weight, anticipation, overshoot, settle (numbers)
+
+Push (2.17 s, 53 keys), the rider stands side-on, pushing foot is the right one:
+
+| What | Measured |
+|---|---|
+| Wind-up | Pushing foot first travels 26 cm the "wrong" way over frames 5–13, then drives 66 cm back in 8 frames (14–22), then returns slowly over 16 frames. Peak foot speed 312 cm/s. |
+| Chest leads | Chest yaw turns 50° over frames 1–8, finished 6 frames before the foot starts its drive. Chest pitch dips 5° first (frames 0–6), then leans in 31° peaking at frame 20. |
+| Hip drop | Hip sinks 20 cm over frames 13–20 (the lowest point lands with the end of the drive), is back within 5 cm by frame 27 and fully back at frame 39: fast down, slow up. Peak hip speed 106 cm/s. |
+| Settle | After recovery the hip rocks sideways ±2–3 cm twice (frames 33–38 and 46–50) and chest yaw overshoots by about 7° and comes back (frames 36–52). |
+| Offsets between parts (cross-correlation, frames) | hip yaw → chest yaw 0 (r 0.99); hip roll → chest roll +1; hip height → chest pitch −1 (chest first); chest pitch → head pitch −1 and chest yaw → head yaw −2 (the head goes first); hip height → hand height 0 to +1; pushing foot → hip yaw and chest yaw −2 (torso turns 2 frames before the foot). |
+| Head | World head yaw range is 29° while the chest swings 56°: the head holds its look direction for about half of the body's turn. Head pitch range (53°) is larger than the chest's (32°): it nods with the push. |
+| Arms | Right hand travels with the right (pushing) foot, 1 frame ahead (r 0.91), 22 cm fore-aft; left hand is not tied to the foot (r 0.26) and mostly swings sideways (50 cm). There is no classic opposite arm-leg counter-swing in this clip. |
+
+Landings and jumps (hip height in cm, per frame):
+
+| Clip | Shape |
+|---|---|
+| Soft Landing 1 | 80 → 57 in 3 frames (compress), rebound to 94 by frame 9 (1 cm above the final 93), sag to 88 at frames 15–19, settled at 93 by frame 29. Chest pitch 58° → 23° in 4 frames, undershoots to 15° at frame 14, settles at 18°. |
+| Hard Landing 2 | 102 → 49 in 5 frames, then a long ease-out back to 93 over 19 frames; no overshoot. Hands drop 88 cm, peak hand speed 656 cm/s; head pitch spikes to 58° at frame 4, one frame before the hip's lowest point. |
+| Jump on Board | crouch 85 → 71 over 9 frames (anticipation), up to 91 at frame 15, compress to 71 at frame 20, settled at 93 by frame 27. |
+| Kickflip | hip 79 → 82 (frames 0–5), drop to 61 at frames 9–10, part recovery to 69. |
+
+Idles: Ride Idle hip moves 8.3 / 2.9 / 5.2 cm (side / up / fore-aft) with peak speed 26 cm/s; chest yaw 22°, roll 14°; chest roll → head roll lag −2 frames (r 0.90). Stand Idle hip 10.9 / 1.9 / 8.3 cm at 13 cm/s; the head looks around 48° of yaw while the chest turns 20°, head ahead of the chest by 8 frames (r 0.95); only the left foot ever moves (a 22 cm step), the right foot is pinned.
+
+Head stabilisation is therefore not a general rule in these clips: the head is partly held in Push, moves as much as the chest in Ride Idle, and moves more than the chest in Stand Idle and the landings.
+
+### 5. Smoothness reference numbers
+
+24 fps series, central differences. Hip is the Hip joint's world position; rotation figures use the joint's world rotation relative to rest.
+
+| Clip | Hip peak speed cm/s | Hip RMS accel cm/s² | Hip RMS jerk cm/s³ | Chest peak turn °/s | Chest RMS jerk °/s³ | Head peak turn °/s | Head RMS jerk °/s³ |
+|---|---|---|---|---|---|---|---|
+| Stand Idle | 13 | 21 | 216 | 19 | 216 | 42 | 340 |
+| Ride Idle | 26 | 85 | 1,116 | 82 | 2,911 | 65 | 3,353 |
+| Step Off | 34 | 196 | 1,967 | 40 | 1,364 | 108 | 5,719 |
+| Manual | 66 | 266 | 3,960 | 94 | 9,184 | 139 | 15,113 |
+| Push | 106 | 416 | 5,584 | 210 | 10,227 | 255 | 12,872 |
+| Kickflip | 171 | 1,146 | 21,150 | 58 | 9,242 | 51 | 7,927 |
+| Jump on Board | 172 | 1,293 | 20,173 | 328 | 33,443 | 464 | 34,873 |
+| Soft Landing 1 | 232 | 1,109 | 17,928 | 322 | 24,908 | 411 | 29,391 |
+| Hard Landing 2 | 389 | 1,051 | 14,960 | 237 | 15,024 | 450 | 41,333 |
+
+Limb speeds in Push: thigh up to 536°/s, forearm up to 553°/s, hands 158–187 cm/s.
+
+### 6. Board joints
+
+Board is a child of Root at ground level (Root sits 27.9 cm up, so "on the ground" is y −27.9 in Root space). Its long axis is its local Z. In Ride Idle and Push the Board is held turned 90° about Y, so its nose points along +X while the rider's pelvis faces +Z and the head looks along +X: the rider stands side-on across the board.
+
+| Joint | Clips that move it | What it does |
+|---|---|---|
+| Board rotation | all flip tricks, grabs intros/outros, slides, manuals, Step Off, Jump on Board | Local Z = flip (Kickflip −359°, 360 Flip −370°, Casper/Dark enter 180°). Local Y = shove-it (360 Shuv −347°, Varial −183°, 360 Flip +89°). Local X = nose up/down (Impossible −337°, Hardflip −94°, Ollie pop, Manual −9°, Nose Manual +10°, 5-0 −24°, Bluntslide −38°). Boardslides hold yaw 180° or 0°; Darkslides and Casper hold roll 180°; Primo holds roll −84°. |
+| Board position | 63 of 76 | Up to +80 cm above rest, −55..+50 cm sideways, −53..+31 cm fore-aft. In grabs the board is carried to the hand (Method: 53 cm behind). Stand Idle props it beside the rider (27–45 cm to the side, tilted −26°). |
+| Board scale | 4 landing clips | 0.91–1.04 squash, with Leg_IK scale 0.89–1.05. |
+| Deck rotation | 35 clips, 13° at most (5-0 Grind) | Rotation about the deck's long axis only: the deck leans on its trucks (Ride Idle 4.4°, landings 4.5–11°). |
+| Deck position | never moves (53 constant tracks) | |
+| Front_Bend position | 360 Flip and 360 Shuv only, 19 cm | A slide of the nose joint along the deck during the spin. What it does to the mesh was not measured. |
+| Center_Bend position | 5 clips (boardslides, darkslides), ±2.9 cm | Small deck flex over a rail. |
+| Back_Bend, Bend rotations, both axles | never animated | Wheels are not spun by the clips. |
+
+### 7. Value ranges across the originals
+
+Rotation = largest angle away from the rest pose in any clip. Position = offset from rest, local axes.
+
+| Joint | Largest rotation from rest | Typical swing inside one clip (median / max) | Position range |
+|---|---|---|---|
+| Hip | 127° | 17° / 89° | x −23..+48, y −38..+30, z −26..+40 |
+| Spine1 | 71° | 3.7° / 53° | none |
+| Spine2 | 29° | 0° / 22° | none |
+| Chest | 69° | 15° / 48° | none |
+| Neck | 51° | 7° / 52° | none |
+| Head | 83° | 22° / 79° | none |
+| Leg_Upper | 148° | 42° / 148° | none |
+| Leg_Lower | 136° | 27° / 137° | none |
+| Arm_Upper | 99° | 36° / 88° | none |
+| Arm_Lower | 127° | 37° / 101° | none |
+| Hand (own joint) | 28° offset, never moving | 0 | none |
+| Hand_IK (Chest space) | 179° | 59° / 140° | L: x −36..+14, y −7..+52, z −18..+40 |
+| Arm_IK (Chest space) | not relevant (pole) | | x −15..+14, y −26..+20, z −17..+21 |
+| Leg_IK (Root space) | 137° | 29° / 97° | x −71..+59, y −16..+79, z −38..+73 |
+| toe | 43° (Push) | 0.6° / 24° | none |
+| Leg_Target (Root space) | not relevant (pole) | | x −31..+61, y −26..+54, z −48..+33 |
+| Board | 180° | 14° / 180° | see section 6 |
+| Deck | 13° | 1.5° / 18° | none |
+
+Only the control joints and Hip (and Board) ever have position keys. Bone lengths never change: thigh 32.0, shin 33.1, upper arm 20.1, forearm 21.0, foot to toe 16.4.
+
+### 8. Do the baked limb rotations agree with the IK targets?
+
+Distance between the end of the shin (knee joint + 33.08 cm along the shin) and the foot joint, and between the end of the forearm (elbow + 21.04 cm) and the Hand joint, largest value per clip:
+
+| | Median over all 168 clips | Clips over 1 cm |
+|---|---|---|
+| Shin end → foot | 0.05 cm | Dark Enter 12.8, Dark Exit 12.3, BS Darkslide 12.0, Casper Enter 10.5, Jump on Board 8.9, Ollie 7.9, Casper Exit 7.4, FS Darkslide 6.8, Hard Landing 1 6.3, Varial Kickflip 5.5, Kickflip 5.3, Hardflip 4.1, 360 Shuv 4.1, 360 Flip 3.8, Wallkick 3.6, Nose Casper Exit 2.3, Primo Enter 1.7 |
+| Forearm end → hand | 0.03 cm | Push 5.8, Mute 5.3, Stalefish 2.2, Judo 2.0 |
+
+They agree to half a millimetre whenever the target is within reach (Ride Idle 0.04, Stand Idle 0.05, Hard Landing 2 0.04). The gaps appear only when the control joint is put further away than the limb is long: the hip-to-ankle distance reaches 1.17 times the leg length in the worst clip. In those frames the baked leg points at the foot at full stretch and the foot floats ahead of it. The knee sits 11.7° off the line to Leg_Target in every clip checked (a fixed offset in the rig). The elbow is 35–62° off the line to Arm_IK, so Arm_IK is a loose hint, not an exact pole.
+
+Feet on the ground: in Stand Idle the ankle joint sits 14.7 cm up when planted (sole on y = 0); on the board in Ride Idle it sits at 23.6–26.7 cm.
+
+### 9. The `__switch` and `__turned` twins
+
+| Twin | What it is (verified on every frame, every joint) |
+|---|---|
+| `__switch` (84) | The rider mirrored left-right: joint positions with x negated and L/R names swapped match the original within 0.02 cm in all 84. The board is mirrored too but keeps pointing the same way (front and back board joints swap roles; 79 clips match that within 0.5 cm, in 4 the board matches the original unchanged; Hardflip's board does not fit any simple mirror, 43 cm off, not explained). Same duration to the microsecond. Most were re-sampled at double rate (48 keys/s instead of 24; 80 of 84 have a different key count). They carry a few extra constant tracks (Arm_IK L rotation in 61 clips). |
+| `__turned` (8, slides only) | The whole pose turned 180° about the vertical: body and board match a 180° turn to 0.0 cm. Only the Root-space controls differ from the original (Hip, Leg_IK L/R, Leg_Target L/R, Board); everything hanging off the chest is byte-for-byte the same. Same duration and key count. |
+
+### 10. What dance, fight and everyday actions would need from this rig
+
+What there is: 36 joints. Pelvis (Hip), three spine joints (Spine1, Spine2, Chest), Neck, Head; per arm an upper arm, a forearm and one hand joint; per leg a thigh, a shin, a foot and a toe; 7 board joints; control joints Leg_IK, Leg_Target, Hand_IK, Arm_IK.
+
+What is missing and what it costs:
+
+| Missing | Consequence |
+|---|---|
+| Fingers (one joint per hand) | No fist, no open palm, no grip change, no pointing. A punch is a mitten hitting; picking something up is the object snapping to the hand. |
+| Face joints | No expression, blink or mouth from the skeleton. The head piece is rigid. |
+| Shoulder / clavicle joints | The shoulder socket is fixed to the chest. Raising an arm overhead, a shrug, a long punch or a wave above the head must be faked by tilting and twisting the chest. Expect pinching of the top at the armpit. |
+| Twist joints in forearm, upper arm, thigh | Turning the palm up or down twists the forearm mesh at the wrist only (the hand is rotated through Hand_IK). Strong wrist turns will look like a candy wrapper. |
+| Separate hip sockets control | Thighs hang off Hip directly. Fine for kicks, but a deep sit (thigh 90°+ against the pelvis) relies on the clothing weights; originals go to 148° on the thigh so the range exists. |
+| Root motion | No clip moves Root. A dance step that travels, a lunge, a walk: the game has to move the character, or the clip has to stay on the spot. |
+
+Rules any new clip must follow on this rig:
+
+- The foot is a child of Leg_IK (in Root space), not of the shin. The hand is a child of Hand_IK (in Chest space), not of the forearm. So every clip has to key Leg_IK and Hand_IK, and also bake thigh/shin and upper-arm/forearm rotations that end on them; otherwise feet and hands detach from the limbs (section 8 shows what a miss looks like).
+- Because hands live in Chest space, a hand that must stay still in the world (leaning on a table, holding a rail, hands on hips while the chest turns) has to be counter-animated against every chest movement.
+- Because feet live in Root space, planted feet are easy as long as Root is still.
+- Punches: reach is 41 cm from a fixed shoulder; commit comes from chest yaw (up to 56° is in-range, see Push) and hip drive. No fist.
+- Kicks: thigh and shin ranges are ample (148° / 136°). Balance reads through Hip shift over the standing foot (originals move the hip up to 11 cm sideways in idle).
+- Dance: torso is effectively two segments (Hip, Chest) with a mostly idle middle. Body waves and chest isolations will look blocky unless Spine1 and Spine2 are driven too (the originals almost never do).
+- Sitting: possible (hip −38 cm is in range, knees to 136°), but hands on knees need the Chest-space counter-animation above.
+- Picking things up: needs the object parented to the Hand joint at the contact frame; no finger close.
+- The toe joint (43° used in Push) allows a proper heel-lift and toe-off.
+
+### 11. The first own action: Walk (proof clip, `actions.js`)
+
+Built to the same construction as measured above: 24 keys/s, one key per frame, linear, 25 keys for 1.000 s, first key identical to the last, no Root track, 28 animated tracks + 5 one-key constants (Spine2, both Hands, Board position and rotation). Keyed: Hip p/q, Spine1/Chest/Neck/Head q, thigh/shin and upper-arm/forearm q (solved by an own two-bone IK at bake time), Leg_IK p/q, toe q, Leg_Target p, Hand_IK p/q, Arm_IK p. No key value is taken from an original.
+
+Board: flagged `hidden`. The clip also parks it flat on the ground 46 cm to the rider's left so it is never under the feet if the flag is ignored.
+
+Node checks (sampled at the keys and at three points between each pair of keys):
+
+| Check | Result |
+|---|---|
+| NaN / non-unit quaternions | 0 |
+| Loop closure, first vs last key | 0 (exact) |
+| Plays in three.js AnimationMixer | all 33 tracks bind; joint positions equal an independent FK to 4e-8 m |
+| Shin end → foot joint | 0.00 cm at keys, 0.16 cm at worst between keys |
+| Forearm end → hand joint | 0.00 cm at keys, 0.07 cm between keys |
+| Planted foot, lowest sole point | −0.17 to 0.00 cm from y = 0 |
+| Planted contact point | sideways drift 0.02 cm per sample; speed error against the 92 cm/s belt 5 cm/s at worst between keys (0.05 cm slip per sample) |
+| Swing foot clearance | 3.2 cm or more through the middle 60% of the swing; touches down at both ends by design |
+| Knees | forward of the hip-ankle line on every sample (3.4 cm at least); flex 12°–71°; leg reach 0.995 of full length at most |
+| Hip joint height | 84.2–86.6 cm (rest 86.4) |
+| Elbow flex | 16°–33°; toe bend 44° at most (originals' maximum is 43°) |
+
+Against the originals:
+
+| | Walk (own) | Push | Ride Idle | Stand Idle |
+|---|---|---|---|---|
+| Keys per second | 24 | 24 | 24 | 24 |
+| Hip travel side / up / fore-aft cm | 3.4 / 2.4 / 1.2 | 6.6 / 20.0 / 12.7 | 8.3 / 2.9 / 5.2 | 10.9 / 1.9 / 8.3 |
+| Hip peak speed cm/s | 17.5 | 106 | 26 | 13 |
+| Hip RMS accel cm/s² | 144 | 416 | 85 | 21 |
+| Hip RMS jerk cm/s³ | 1,663 | 5,584 | 1,116 | 216 |
+| Chest yaw / pitch / roll range ° | 7.9 / 2.3 / 2.4 | 56 / 32 / 8 | 22 / 6 / 14 | 20 / 3 / 9 |
+| Chest peak turn °/s, RMS jerk °/s³ | 29, 1,649 | 210, 10,227 | 82, 2,911 | 19, 216 |
+| Head yaw / pitch / roll range ° | 1.2 / 1.6 / 1.0 | 29 / 53 / 13 | 22 / 11 / 13 | 48 / 21 / 11 |
+| Head peak turn °/s, RMS jerk °/s³ | 11, 970 | 255, 12,872 | 65, 3,353 | 42, 340 |
+| Left hand travel x / y / z cm, peak cm/s | 3.7 / 6.2 / 33 , 116 | 50 / 16 / 7 , 158 | 16 / 10 / 20 , 53 | 15 / 7 / 11 , 19 |
+| Foot peak speed cm/s | 181 | 312 (pushing foot) | 16 | 35 |
+| Thigh peak turn °/s | 231 | 536 | not measured | not measured |
+| Offsets built in (frames) | chest 1 behind pelvis, head 2 behind chest, hands 1 behind the opposite foot, elbow 1 behind the arm | 0 to 2, both directions | | |
+
+How close it gets, honestly:
+
+- Construction, key rate, joint set, foot/hand attachment and smoothness are in the originals' band (jerk sits between Ride Idle and Push, as a walk should).
+- The upper body is much quieter than anything the artist made: chest 8° of yaw against 20–56°, head nearly locked (1–2°) against 22–53°. Next to the originals this will probably read as stiff and "robot upright". Their idles alone move the chest and head two to twenty times more.
+- Every curve is a clean sine with fixed offsets (correlations of 0.98–1.00 between parts; the artist's are 0.7–0.99 with offsets that change sign). There is no hand-made irregularity, no hold, no overshoot. It will loop perfectly and look mechanical.
+- Left and right halves are exact mirror images half a cycle apart; the originals are never symmetric.
+- Knee angle after heel strike goes 21° → 25° → 17° over three frames. That may show as a small knee pop.
+- Arms: forearm twist and wrist are not shaped; the hand simply continues the forearm. Hands pass about 21 cm out from the centre line; whether they clip baggy trousers or jackets was not checked against any clothing mesh.
+- Shoe contact points (heel 9.4 cm behind the ankle, ball 13.8 cm ahead, tip about 26 cm ahead, sole 14.6 cm below) come from the rig and from the ground-contact extent of three shoe meshes read as data; the boots are shorter, so their toe will hover slightly at toe-off.
+- Nothing was rendered. Skin deformation at the knee, hip and shoulder, and how the walk reads in silhouette, are unknown until it is seen in a browser.
 
 ## Ideas worth borrowing for MindCurator World
 
