@@ -47,6 +47,8 @@
   .slide span { text-align: right; font-variant-numeric: tabular-nums; }
   .small { color: #566273; font-size: 12px; margin: 0 0 6px; overflow-wrap: anywhere; }
   a { color: #1f55c4; }
+  #debug { margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: #1c2430; color: #e8eef7; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #sheet canvas { display: block; width: 160px; max-width: 100%; height: auto; border: 1px solid #c9d0db; border-radius: 6px; background: #fff; }
   @media (min-width: 860px) {
     .wrap { flex-direction: row; height: 100%; }
     .stage { flex: 1 1 auto; height: auto; min-height: 0; }
@@ -78,7 +80,7 @@
     <div class="row sub"><span class="tag">Colour</span><button id="head-way-prev" aria-label="Previous head colour">&lsaquo;</button><span class="name" id="head-way">-</span><button id="head-way-next" aria-label="Next head colour">&rsaquo;</button></div>
     <div class="row sub"><span class="tag">Eye colour</span><button id="eye-colour-prev" aria-label="Previous eye colour">&lsaquo;</button><span class="name" id="eye-colour">-</span><button id="eye-colour-next" aria-label="Next eye colour">&rsaquo;</button></div>
 
-    <button class="wide" id="blink">Blink now</button>
+    <button class="wide" id="blink">Blink now (eyes stay shut for a second)</button>
 
     <div class="row"><span class="tag">Top</span><button id="top-prev" aria-label="Previous top">&lsaquo;</button><span class="name" id="top-name">-</span><button id="top-next" aria-label="Next top">&rsaquo;</button></div>
     <div class="row sub"><span class="tag">Colour</span><button id="top-way-prev" aria-label="Previous top colour">&lsaquo;</button><span class="name" id="top-way">-</span><button id="top-way-next" aria-label="Next top colour">&rsaquo;</button></div>
@@ -106,7 +108,10 @@
       <label><input type="checkbox" id="drawn" checked> Drawn look</label>
       <label><input type="checkbox" id="inklines" checked> Ink lines</label>
       <label><input type="checkbox" id="bands" checked> Shadow band</label>
+      <label><input type="checkbox" id="dbg"> Debug line</label>
     </div>
+    <pre id="debug" hidden></pre>
+    <div id="sheet" hidden aria-label="The print sheet as drawn by the page"></div>
 
     <h2>Motion</h2>
     <div class="clip"><button id="clip-prev" aria-label="Previous motion">&lsaquo;</button><select id="clip" aria-label="Motion"><option>Loading</option></select><button id="clip-next" aria-label="Next motion">&rsaquo;</button></div>
@@ -126,6 +131,6 @@
     <p class="small">The motion file moves the rider and board around a root that stays still; the game's physics adds the jump. "Add the jump" stands in for that: the root is lifted so the board never goes under the ground, and gets a jump arc while both feet are up. Eyes blink about every 3.5 seconds. Notes: <a href="https://github.com/m-arjun-same/skateworld-mirror/blob/main/STUDY.md">STUDY.md</a>.</p>
   </div>
 </div>
-<script type="module" src="./lab.js?v=7"></script>
+<script type="module" src="./lab.js?v=8"></script>
 </body>
 </html>

@@ -4,28 +4,40 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/meshopt/meshopt_decoder.js';
-import { makeOrbit } from './orbit.js?v=7';
-import { readRig } from './kit.js?v=7';
-import { KIT } from './parts.js?v=7';
-import { Character, SLOTS } from './character.js?v=7';
-import { makeLook, makeInk, makeBackdrop, makePrints, setEyes, SUN, EYE_STYLES } from './look.js?v=7';
-import { SHAPE_KEYS, SHAPE_LABELS, SHAPE_RANGE, SHAPE_PRESETS, shapeOf } from './shape.js?v=7';
-import { CAST } from './cast.js?v=7';
-import { makeOwnActions, restFromScene } from './actions.js?v=7';
+import { makeOrbit } from './orbit.js?v=8';
+import { readRig } from './kit.js?v=8';
+import { KIT } from './parts.js?v=8';
+import { Character, SLOTS } from './character.js?v=8';
+import { makeLook, makeInk, makeBackdrop, makeBlob, makePrints, setEyes, blinkAt, SUN, EYE_STYLES } from './look.js?v=8';
+import { SHAPE_KEYS, SHAPE_LABELS, SHAPE_RANGE, SHAPE_PRESETS, shapeOf } from './shape.js?v=8';
+import { CAST } from './cast.js?v=8';
+import { makeOwnActions, restFromScene } from './actions.js?v=8';
 
-const V = '?v=7';
+const V = '?v=8';
 const EYE_COLOURS = ['#a5ffa3', '#ffa3f5', '#a3f3ff', '#fff2a3', '#ffc5a3', '#ff5fb0', '#ffffff', '#ff6b5e'];
 const OFF_BOARD = new Set(['Stand Idle', 'Step Off', 'Stand Pivot', 'Jump on Board']);
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status');
+// A fault (a shader that would not compile, prints that could not be
+// drawn) stays on show: later progress messages must not hide it.
+const faults = [];
+let lastSaid = 'Starting';
+let lastBad = false;
+function showStatus() {
+  statusEl.textContent = faults.length ? `${faults.join(' ')}${lastBad ? ` ${lastSaid}` : ''}` : lastSaid;
+  statusEl.classList.toggle('bad', lastBad || faults.length > 0);
+}
 const say = (t, bad) => {
-  statusEl.textContent = t;
-  statusEl.classList.toggle('bad', !!bad);
+  lastSaid = t;
+  lastBad = !!bad;
+  showStatus();
 };
-const ok = () => {
-  if (!statusEl.classList.contains('bad')) say('Ready');
+const fault = (t) => {
+  if (!faults.includes(t)) faults.push(t);
+  showStatus();
 };
+const ok = () => say('Ready');
 const wrap = (i, n) => ((i % n) + n) % n;
 const indexOf = (list, name) => Math.max(0, list.findIndex((x) => x.name === name));
 
@@ -33,8 +45,6 @@ const indexOf = (list, name) => Math.max(0, list.findIndex((x) => x.name === nam
 const canvas = $('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#9fd8e2');
@@ -47,44 +57,61 @@ const backdrop = makeBackdrop();
 scene.add(backdrop.group);
 const hemi = new THREE.HemisphereLight(0xffffff, 0x8a93a3, 0);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffffff, 2.3);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.near = 0.5;
-sun.shadow.camera.far = 30;
-sun.shadow.bias = -0.0015;
+const sun = new THREE.DirectionalLight(0xffffff, 2.3); // lights the plain look only
 scene.add(sun);
 scene.add(sun.target);
-function shadowReach(r) {
-  const c = sun.shadow.camera;
-  c.left = -r;
-  c.right = r;
-  c.top = r;
-  c.bottom = -r;
-  c.updateProjectionMatrix();
+// Ground shadows: one flat ellipse under each rider (no shadow map).
+const blobs = new THREE.Group();
+scene.add(blobs);
+const blobOf = new Map(); // character -> its ellipse
+const _hip = new THREE.Vector3();
+function placeBlob(ch) {
+  let b = blobOf.get(ch);
+  if (!b) {
+    b = makeBlob();
+    blobs.add(b);
+    blobOf.set(ch, b);
+  }
+  b.visible = ch.root.visible;
+  ch.bones.get('Hip').getWorldPosition(_hip);
+  const board = ch.bones.get('Board').getWorldPosition(new THREE.Vector3());
+  // between the rider and the board, drawn out along the board (Z)
+  const k = Math.max(0.55, 1 - ch.lift * 0.6);
+  b.position.set((_hip.x + board.x) / 2, 0.004, (_hip.z + board.z) / 2);
+  b.scale.set((0.3 + Math.abs(_hip.x - board.x) * 0.5) * k, (0.5 + Math.abs(_hip.z - board.z) * 0.5) * k, 1);
+  b.material.uniforms.uStrength.value = 0.55 * k;
 }
-shadowReach(2.5);
+function dropBlob(ch) {
+  const b = blobOf.get(ch);
+  if (!b) return;
+  b.removeFromParent();
+  b.material.dispose();
+  blobOf.delete(ch);
+}
 
 let look = null;
 let ink = null;
 let drawn = true; // false: plain shading (also the fallback if a shader fails)
+let shaderLog = ''; // the compiler's words, if a shader failed
+let prints = null;
+let askedBlink = -100; // when "Blink now" was last pressed
 const plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
 const materialFor = () => (drawn && look ? look.wear() : plain);
 
 renderer.debug.onShaderError = (gl, program, vs, fs) => {
   const log = (gl.getShaderInfoLog(fs) || gl.getShaderInfoLog(vs) || gl.getProgramInfoLog(program) || 'no log').trim();
   console.error('Shader error', log);
+  shaderLog = log;
+  fault(`The drawn look could not start on this device, so plain shading is shown. ${log.slice(0, 260)}`);
   if (!drawn) return;
   drawn = false;
   $('drawn').checked = false;
   setMode();
   redress();
-  say(`The drawn look could not start on this device, so plain shading is shown. ${log.slice(0, 260)}`, true);
 };
 
 function setMode() {
   hemi.intensity = drawn ? 0 : 1.7;
-  backdrop.catcher.material.opacity = drawn ? 0.5 : 0.3;
 }
 
 function resize() {
@@ -129,11 +156,11 @@ function giveEyes(ch, pick) {
   const head = ch.worn.head;
   if (!head || !head.mesh.material.uniforms) return;
   const own = head.piece.eyes;
-  if (!own) return setEyes(head.mesh.material, null, 0);
+  if (!own) return setEyes(head.mesh.material, null);
   const eyes = { ...own };
   if (pick.eyeStyle >= 0) eyes.style = EYE_STYLES[pick.eyeStyle];
   if (pick.eyeColour >= 0) eyes.colour = EYE_COLOURS[pick.eyeColour];
-  setEyes(head.mesh.material, eyes, ch.blinkSeed);
+  setEyes(head.mesh.material, eyes);
 }
 
 // Put a whole selection on a character.
@@ -193,30 +220,46 @@ function playClip() {
   $('clipnote').textContent = note;
 }
 
+// ---------- camera ----------
+// The front three-quarter view every cast member opens in.
+function frontView() {
+  const s = orbit.state;
+  s.yaw = 1.05;
+  s.pitch = 0.17;
+  s.dist = 3.6;
+  target.set(0, 0.85, 0);
+}
+
 // ---------- line-up ----------
 let lineup = [];
-const SPACING = 1.0;
+const ROW_GAP = 0.82; // between riders in a row
+const tanHalf = () => Math.tan((camera.fov * Math.PI) / 360);
 
+// Two rows, five in front and four behind in the gaps, so the cast fills
+// the view instead of standing in one long thin line.
 function showLineup(on) {
-  for (const ch of lineup) ch.dispose();
+  for (const ch of lineup) {
+    dropBlob(ch);
+    ch.dispose();
+  }
   lineup = [];
   main.root.visible = !on;
   $('lineup').textContent = on ? 'Back to one rider' : 'Line-up of the whole cast';
   $('lineup').setAttribute('aria-pressed', on ? 'true' : 'false');
-  shadowReach(on ? 6 : 2.5);
-  const s = orbit.state;
   if (!on) {
-    s.dist = Math.min(s.dist, 5);
-    target.set(0, 0.85, 0);
+    frontView();
     return;
   }
   const idle = clips.get('Ride Idle') || currentClip();
-  const mid = (CAST.length - 1) / 2;
+  const front = Math.ceil(CAST.length / 2);
   CAST.forEach((c, i) => {
     const ch = new Character(riderScene, rig, materialFor);
     // On the board the riders stand across it and look along +X and +Z,
-    // so the row runs along Z and is seen from +X.
-    ch.root.position.set(0, 0, (mid - i) * SPACING);
+    // so the rows run along Z and are seen from +X.
+    const back = i >= front;
+    const k = back ? i - front : i;
+    const n = back ? CAST.length - front : front;
+    ch.root.position.set(back ? -0.6 : 0.45, 0, ((n - 1) / 2 - k) * ROW_GAP);
     try {
       dress(ch, pickOfCast(c));
     } catch (err) {
@@ -230,11 +273,15 @@ function showLineup(on) {
     scene.add(ch.root);
     lineup.push(ch);
   });
-  target.set(0, 0.85, 0);
-  s.yaw = Math.PI / 2;
-  s.pitch = 0.1;
-  const half = (CAST.length * SPACING) / 2 + 0.4;
-  s.dist = Math.min(s.max, Math.max(4, half / (Math.tan((camera.fov * Math.PI) / 360) * camera.aspect)));
+  // frame the rows: a three-quarter view from the front, pulled back just
+  // far enough for the width or the height, whichever needs more
+  const s = orbit.state;
+  target.set(-0.05, 0.86, 0);
+  s.yaw = Math.PI / 2 - 0.42;
+  s.pitch = 0.2;
+  const halfWide = ((front - 1) / 2) * ROW_GAP + 0.75;
+  const halfHigh = 1.2;
+  s.dist = Math.min(s.max, Math.max(halfWide / (tanHalf() * camera.aspect), halfHigh / tanHalf()) * 1.04);
   ok();
 }
 
@@ -268,6 +315,7 @@ function applyCast(i) {
   $('castnote').textContent = c.note ? `${c.name}: ${c.note}` : c.name;
   for (const b of document.querySelectorAll('#cast button')) b.setAttribute('aria-pressed', b.dataset.i === String(i) ? 'true' : 'false');
   redress();
+  if (!lineup.length) frontView(); // every cast member opens from the front, whatever the view was before
 }
 
 function hookUp() {
@@ -300,7 +348,14 @@ function hookUp() {
   $('eye-colour-prev').addEventListener('click', () => { cycle('eyeColour', EYE_COLOURS.length, -1, -1); eyes(); });
   $('eye-colour-next').addEventListener('click', () => { cycle('eyeColour', EYE_COLOURS.length, 1, -1); eyes(); });
   $('blink').addEventListener('click', () => {
-    if (look) look.base.uBlinkAt.value = look.base.uTime.value;
+    askedBlink = time;
+  });
+  $('dbg').addEventListener('change', () => {
+    $('debug').hidden = !$('dbg').checked;
+    const holder = $('sheet');
+    holder.hidden = !$('dbg').checked;
+    if ($('dbg').checked && prints && prints.userData.canvas && !holder.firstChild) holder.appendChild(prints.userData.canvas);
+    debugLine(true);
   });
 
   // Add-ons: tap to wear, tap again to take off; a worn one steps through its colours first.
@@ -453,6 +508,36 @@ const clock = new THREE.Clock();
 const hipPos = new THREE.Vector3();
 let time = 0;
 
+// The debug line: what is really switched on, in words a check can read.
+let debugAt = 0;
+function debugLine(now) {
+  if ($('debug').hidden) return;
+  if (!now && time - debugAt < 0.1) return;
+  debugAt = time;
+  const head = main && main.worn.head;
+  const u = head && head.mesh.material.uniforms;
+  let patches = 0;
+  if (main) {
+    for (const m of main.meshes()) {
+      const a = m.geometry.getAttribute('uvPrint');
+      let n = 0;
+      for (let i = 0; i < a.count; i++) if (a.getX(i) >= 0) n++;
+      patches += n / 4;
+    }
+  }
+  const onGpu = prints ? renderer.properties.get(prints).__webglTexture !== undefined : false;
+  const eyes = !head ? '-' : !head.piece.eyes ? (head.piece.human ? 'human face drawn by the shader (no print needed)' : 'none on this head') : u && u.uEyeOn && u.uEyeOn.value > 0.5 ? `${EYE_STYLES[u.uEyeStyle.value]} #${u.uEyeColour.value.getHexString()} on` : 'off';
+  $('debug').textContent = [
+    `look: ${drawn && look ? 'drawn (own shaders running)' : 'PLAIN (drawn look is off)'}`,
+    `shaders: ${shaderLog ? `FAILED: ${shaderLog.slice(0, 300)}` : 'no error reported'}`,
+    `prints: sheet ${prints ? `drawn, ${prints.userData.painted}% of it painted, sent as ${prints.userData.how}` : 'NOT drawn'}; sheet on the graphics card: ${onGpu ? 'yes' : 'no'}; printed patches on this rider: ${Math.round(patches)}`,
+    `textures drawn: ${renderer.info.memory.textures}`,
+    `blink uniform (0 open, 1 shut): ${u && u.uShut ? u.uShut.value.toFixed(2) : 'none'}`,
+    `eye style in use: ${eyes}`,
+    `ink: ${ink && $('inklines').checked ? `on, ${ink.post.uniforms.uWidth.value.toFixed(1)} px each side of an edge` : 'off'}; shadow band: ${$('bands').checked ? 'on' : 'off'}`,
+  ].join('\n');
+}
+
 function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), 0.1);
@@ -470,13 +555,21 @@ function frame() {
   orbit.update();
   camera.updateMatrixWorld();
   scene.updateMatrixWorld();
+  // eyes and ground shadows, rider by rider
+  for (const ch of main ? [main, ...lineup] : lineup) {
+    const head = ch.worn.head;
+    const u = head && head.mesh.material.uniforms;
+    if (u && u.uShut) u.uShut.value = blinkAt(time, ch.blinkSeed, askedBlink);
+    placeBlob(ch);
+  }
+  scene.updateMatrixWorld();
   if (drawn && look) {
-    look.base.uTime.value = time;
-    ink.render(scene, camera, [backdrop.group]);
+    ink.render(scene, camera, [backdrop.group, blobs]);
   } else {
     renderer.setRenderTarget(null);
     renderer.render(scene, camera);
   }
+  debugLine(false);
 }
 
 async function start() {
@@ -484,11 +577,11 @@ async function start() {
   setMode();
   try {
     say('Drawing the prints');
-    const prints = makePrints();
+    prints = makePrints();
     look = makeLook(prints);
     ink = makeInk(renderer);
     ink.setSize();
-    if (!prints) say('Prints could not be drawn on this device, so pieces show without them.', true);
+    if (!prints) fault('Prints could not be drawn on this device, so pieces show without them.');
 
     say('Loading the skeleton');
     const loader = new GLTFLoader();
@@ -500,11 +593,7 @@ async function start() {
     scene.add(main.root);
 
     hookUp();
-    applyCast(0); // the hero
-    const s = orbit.state;
-    s.yaw = 1.05;
-    s.pitch = 0.08;
-    s.dist = 3.6;
+    applyCast(0); // the hero, seen from the front
     frame();
 
     say('Loading the motions');
@@ -520,7 +609,7 @@ async function start() {
       ownNames = own.map((a) => a.name);
     } catch (err) {
       console.error(err);
-      say(`Own actions could not be made: ${err.message}`, true);
+      fault(`Own actions could not be made: ${err.message}`);
     }
     fillClips(ownNames);
     playClip();
