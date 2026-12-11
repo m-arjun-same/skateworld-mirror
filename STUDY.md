@@ -264,34 +264,60 @@ Bot").
 
 ### Character lab
 
-`/lab/` on this site is a small page of our own code that puts the rider
-together from these files the same way, swaps pieces and colourways,
-and plays any clip. It uses three.js 0.182 and the stock meshoptimizer
-decoder (both copied from local installs), not the game's scripts.
+`/lab/` on this site is a page of our own code (three.js 0.182, WebGL,
+plain GLSL; the stock meshoptimizer decoder) that puts the rider together
+from these files, swaps pieces and colourways, plays any clip, and draws
+it with our own version of the game's look (see "How the look is made").
+None of the game's scripts are loaded.
 
-Checked without a browser, by running our own `assemble.js` with
-three.js over the files: all 23 pieces and the board bind to the rider
-with no drift from their bind pose, all 60 colour lists cover every
-colour index, and all 6,202 animation tracks find their joint. Nothing
-was seen rendered on the machine that built it.
+- `assemble.js` binds pieces by joint name and bakes colours, ink ids,
+  print and deck-graphic UVs into vertex data.
+- `look.js` is the look: flat two-band shading, prints, the ink-detail
+  sheet, visor eyes with blink, and a screen-space ink pass.
+- `shape.js` changes body shape on the same skeleton (height, legs,
+  torso, shoulders, arms, limb thickness, build, head, hands, feet) with
+  presets Tall lanky, Short stocky, Broad, Slim, Kid size. The board is
+  never scaled; feet stay where the clip puts them.
+- `cast.js` is a cast of nine characters and a line-up view.
 
-Not reproduced in the lab: the faces drawn on the heads, deck graphics,
-clothing prints, the game's own shading, and its foot placement code.
+Checked without a browser, in Node with our own modules: every piece
+binds; over Push, Ollie, Kickflip and Stand Idle no cast member's bounds
+blow up; in every body preset the leg and arm ends meet the feet and
+hands, except Kid size, where a limb is up to 5 cm short in some frame
+(their own baked poses are up to 4.5 cm short in the standard body).
+Pictures were made only with a small software renderer of ours, which
+does not run the GLSL. **The shaders and the page were never run in a
+browser on the machine that built them.**
 
-### One own-made piece
+In jump tricks (Ollie, Kickflip) the board stays at ground height while
+the feet rise: those clips have no Root track, and the game's physics
+adds the jump. That is the clip data, not a lab fault.
 
-`lab/own/head_lantern.glb` (1,796 triangles, 76 KB) is a head we made
-ourselves with a Python script (`make_head_lantern.py`, trimesh): a
-lantern with a visor, eye studs, side bolts and a handle. It is a plain
-mesh modelled in the Head joint's own space and added to that joint, so
-it follows every clip. `head_lantern_preview.png` is a rough software
-render of it.
+### Own-made pieces
 
-What these tools can and cannot make yet: rigid pieces that ride on one
-joint (heads, hats, a backpack, a deck) work now. Clothes that bend
-across joints (tops, bottoms, shoes) need skin weights; the file format
-side can be written with the same tools, but no weight painting tool is
-installed, so a skinned piece has not been made or tested.
+Everything marked "(own)" is built from code by `lab/tools/make_own.py`
+(kit in `lab/tools/ownkit.py`; trimesh, scipy) and written to `lab/own/`
+with `own.json`. They are our designs; from the mirror they take only
+the skeleton (joint order and inverse bind matrices copied from the
+rider file) and, for clothes, skin weights copied from the six nearest
+vertices of a mirror piece (hoodie, jeans jacket, baggy, boots).
+
+- Masks: Dome, Slab, Crest, Facet mask. Rigid on the Head joint, with a
+  neck column and seat ring that tuck into the collar, a visor screen
+  and their own eye style and colour.
+- Tops with arms and blocky hands: Panel jacket, Crop bomber. Bottom:
+  Cargo trousers. Shoes: Block boots.
+- Add-ons: Collar (Chest joint), Gauntlets with claws (forearm and hand
+  joints).
+- Decks "Night pink" and "Signal": our colour sets on the mirror's board
+  mesh, no graphic.
+
+Honest state: the shapes are simple (lofted tubes, hulls, boxes), far
+below the mirror's modelling. Copied weights hold together through the
+test clips, but hems crumple where a ring crosses two weight regions,
+and the own hands are stiff mitts. `make_own.py` needs reference dumps of
+the mirror's decoded pieces (made by a Node script outside the repo), so
+it does not re-run from the repo alone.
 
 ## How the look is made (ink, flat shading, eyes, prints)
 
@@ -344,8 +370,9 @@ simpler that should look similar.
   colour replaces the base colour by the atlas alpha.
 - Worn look: `Skratchmask_1k` (1024², `.webp` and `.ktx2`), red channel,
   sampled at `TEXCOORD_2` and multiplied onto the colour. This is what
-  gives the painted, scuffed strokes (inferred from the formula and from
-  looking at the texture; their separate `hatch` code was not read).
+  is a sheet of hand-drawn ink detail (seam lines, creases, hatching,
+  cracks), seen by looking at the texture; their separate `hatch` code
+  was not read.
 - `COLOR_1.a` does double duty: below 0.5 it is a cloth wind weight,
   at 0.75 and above it marks the vertices of a head's visor **screen**,
   which are forced to black before the eyes are added.
@@ -398,7 +425,7 @@ simpler that should look similar.
 Green bar eyes are style `line` in `#a5ffa3`, which belongs to head
 **Spire** (cream `#f4e9c2`, dark `#333638`, teal ear pieces), not Cat
 (pink, happy). Top **Hoodie – Purple**, bottom **Shorts – Blue**, shoes
-**Runners**, deck **Blue Marble**. The headphones are part of the head
+**Runners – Green Orange**, deck **Blue Marble**. The headphones are part of the head
 mesh, not a separate piece.
 
 ### Not recovered

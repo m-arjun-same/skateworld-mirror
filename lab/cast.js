@@ -30,7 +30,7 @@ export const CAST = [
   },
   {
     name: 'Pip',
-    head: ['Twin fin (own)'], top: ['Shirt', 'Orange'], bottom: ['Baggy Shorts', 'Beige'], feet: ['Vans', 'Green'], deck: 'Chevron',
+    head: ['Crest (own)'], top: ['Shirt', 'Orange'], bottom: ['Baggy Shorts', 'Beige'], feet: ['Vans', 'Green'], deck: 'Chevron',
     eyes: { style: 'happy', colour: '#ffd08a' }, shape: 'Kid size', ours: ['mask', 'body shape'],
   },
   {

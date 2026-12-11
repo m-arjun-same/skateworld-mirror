@@ -218,7 +218,7 @@ void main() {
     vec3 eye = mix(eR, eL, pick);
     float side = pick * 2.0 - 1.0;
     float d = uEyeSize;
-    float near = step(abs(eye.z), d * 2.0) * step(0.0, c) * step(1.0, l);
+    float close = step(abs(eye.z), d * 2.0) * step(0.0, c) * step(1.0, l);
     // Blink: every BLINK_EVERY seconds the eye is squashed for a moment.
     float t = mod(uTime + uSeed * ${BLINK_EVERY.toFixed(2)}, ${BLINK_EVERY.toFixed(2)});
     float g = clamp(t / ${BLINK_TAKES.toFixed(2)}, 0.0, 1.0);
@@ -227,8 +227,8 @@ void main() {
     vec2 b = vec2(eye.x, eye.y / squash);
     float sd = eyeShape(b, d, side);
     float aa = max(fwidth(sd), 0.0005);
-    float inside = (1.0 - smoothstep(-aa, aa, sd)) * near;
-    float halo = exp(-max(sd, 0.0) / (d * 0.9)) * 0.28 * near;
+    float inside = (1.0 - smoothstep(-aa, aa, sd)) * close;
+    float halo = exp(-max(sd, 0.0) / (d * 0.9)) * 0.28 * close;
     vec3 core = mix(uEyeColour, vec3(1.0), 0.12 * min(uEyeGlow, 2.5));
     glow = core * inside + uEyeColour * halo * (1.0 - inside);
   }

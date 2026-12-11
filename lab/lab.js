@@ -4,14 +4,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/meshopt/meshopt_decoder.js';
-import { makeOrbit } from './orbit.js?v=5';
-import { Character, SLOTS } from './character.js?v=5';
-import { makeLook, makeInk, makeBackdrop, setEyes, aimEyes, SUN, EYE_STYLES_DONE } from './look.js?v=5';
-import { SHAPE_KEYS, SHAPE_LABELS, SHAPE_RANGE, SHAPE_PRESETS, shapeOf } from './shape.js?v=5';
-import { CAST as ALL_CAST } from './cast.js?v=5';
+import { makeOrbit } from './orbit.js?v=6';
+import { Character, SLOTS } from './character.js?v=6';
+import { makeLook, makeInk, makeBackdrop, setEyes, aimEyes, SUN, EYE_STYLES_DONE } from './look.js?v=6';
+import { SHAPE_KEYS, SHAPE_LABELS, SHAPE_RANGE, SHAPE_PRESETS, shapeOf } from './shape.js?v=6';
+import { CAST as ALL_CAST } from './cast.js?v=6';
 
 const ASSETS = '../cdn/shopifycloud/data_stories_website/assets/';
-const V = '?v=5';
+const V = '?v=6';
 const EYE_COLOURS = ['#a5ffa3', '#ffa3f5', '#a3f3ff', '#fff2a3', '#ffc5a3', '#ff5fb0', '#ffffff', '#ff6b5e'];
 
 const $ = (id) => document.getElementById(id);
