@@ -293,6 +293,121 @@ across joints (tops, bottoms, shoes) need skin weights; the file format
 side can be written with the same tools, but no weight painting tool is
 installed, so a skinned piece has not been made or tested.
 
+## How the look is made (ink, flat shading, eyes, prints)
+
+Read on 11 December 2026 as text from the `World`, `VirtualShadows` and
+`Game` scripts and from the piece files parsed as data. Nothing was run.
+Their shaders are written in three.js's node language for the WebGPU
+renderer; the lab re-creates the result in plain GLSL for WebGL and does
+not import their code. "Recovered" below means the rule and its numbers
+were read from their script; "approximated" means the lab does something
+simpler that should look similar.
+
+### Ink outlines — a screen pass, not a second hull (recovered)
+
+- The scene is drawn once into several targets: the picture, an **id
+  mask**, an ink-info target and depth.
+- The id of a pixel is `COLOR_1.rgb` of the vertex when the piece has that
+  attribute (every wearable and the board do: 11 – 224 different ids per
+  piece, one per panel, seam, pocket, lace), otherwise a colour hashed per
+  object.
+- A full-screen pass then draws black wherever the id differs between a
+  pixel and 8 neighbours at the line radius, or where depth jumps.
+  Numbers read: width 1.7 px (scaled down under 1800 px of viewport
+  height, floor 0.75 px), a wobble of 2.1 from a 32³ noise texture, fade
+  between 60 and 250 m, depth thresholds 1.46 and 0.12. Bloom and FXAA
+  follow.
+- In the lab: an id pass using the same `COLOR_1.rgb`, then an edge pass
+  with 8 + 4 taps and a small sine wobble. The depth-jump test, the noise
+  texture, the distance fade, bloom and FXAA are not copied.
+
+### Flat shading (recovered)
+
+- One sun, direction `(cos24°·sin(−26°), sin24°, cos24°·cos(−26°))`.
+- `lit = smoothstep(0.18 − w, 0.18 + w, N·L) × shadow`, with
+  `w = fwidth(N·L) / 2`, so the band edge is one pixel wide.
+- The shadow side is the base colour × `#9ba8d8`, with saturation raised
+  by 1.15. Final colour = mix(shadow side, base, lit).
+- Their cast shadows come from their own "virtual shadows" system, which
+  the lab does not copy; the lab uses a normal shadow map on the ground
+  only and no self-shadowing.
+
+### Colour, prints and the worn look (recovered)
+
+- Base colour: the colour index packed in `TEXCOORD_0` picks from the
+  colourway table (already documented above).
+- Prints: one atlas, `Logos_and_Patterns` (1536², `.webp` and `.ktx2`),
+  sampled at `TEXCOORD_1`, or at `_PRINT_1` / `_PRINT_2` for colourways
+  that use another print. Each piece's `prints` list says which UV set
+  goes with which original variant; a colourway with `print: null` gets a
+  constant "clear" UV that points at an empty atlas texel. The atlas
+  colour replaces the base colour by the atlas alpha.
+- Worn look: `Skratchmask_1k` (1024², `.webp` and `.ktx2`), red channel,
+  sampled at `TEXCOORD_2` and multiplied onto the colour. This is what
+  gives the painted, scuffed strokes (inferred from the formula and from
+  looking at the texture; their separate `hatch` code was not read).
+- `COLOR_1.a` does double duty: below 0.5 it is a cloth wind weight,
+  at 0.75 and above it marks the vertices of a head's visor **screen**,
+  which are forced to black before the eyes are added.
+- The lab uses the two `.webp` files, so no KTX2 transcoder is needed.
+  Cloth wind is not copied.
+
+### Deck graphics (recovered)
+
+- The board's `TEXCOORD_0.x` is a colour index into 8 colours per deck and
+  `TEXCOORD_0.y` an island number (deck, wheels, trucks…). `TEXCOORD_1`
+  is the graphic UV.
+- Each deck has 9 placements `[scaleX, scaleY, offsetX, offsetY]`, one per
+  island, into the original 2048 px sheet; a table of 56 rectangles maps
+  the sheet onto the packed 1536 px atlas. `lab/tools/extract_tables.py`
+  redoes that mapping (their functions `gfe`/`mfe`, re-written in
+  Python) and stores the result per deck in `lab/wearables.json`.
+- This was the reason deck changes were invisible in the first lab: it
+  only had the 8 colours, and the visible difference between decks is
+  almost entirely the graphic.
+
+### Eyes on the visor (recovered, lab version simplified)
+
+- No eye geometry or texture. Each head file carries a `screen` record:
+  an ellipsoid (centre, axes) in the Head joint's space and a band
+  (longitude range plus bottom and top latitude, 257 samples) that says
+  where the visor lies on it.
+- Per head, a table gives style, colour, spacing, height, size, glow,
+  depth and tilt. The 15 styles: dot, ring, line, sleepy, happy, sad,
+  angry, shard, wink, cross, heart, star, hypno, bars, laugh.
+  Player heads: Antenna sleepy `#feffa8`, Cat happy `#ffa3f5`, Punk dot
+  `#ffc5a3`, Shark angry `#a3f3ff`, Spire line `#a5ffa3`, Cap bars
+  `#ffd08a`, Bear happy `#a3c8ff`, Round shard `#fff2a3`.
+- For every pixel the shader shoots the view ray at the ellipsoid (shrunk
+  by `depth`, so the eyes sit slightly behind the glass), turns the hit
+  into the nearer eye's flat frame, and evaluates a distance function for
+  the style: dot = circle; ring = `|len − 0.7d| − 0.3d`; line = rounded
+  box `1.2d × 0.2d`; bars = rounded box `0.475d × 0.85d`; happy / sad =
+  arcs; angry / shard = small polygons; cross = two rotated boxes.
+- Blink: every 3.5 s for 0.16 s the eye's height is squashed
+  (`max(1 − 1.1·v, 0.03)`), each rider offset by its own seed.
+- Glow: eye colour × glow as emissive, picked up by bloom.
+- In the lab: the same ray-and-ellipsoid placement, the eye frames and the
+  blink timing are re-written in our own JS and GLSL; styles dot, ring,
+  line, sleepy, happy, sad, angry, shard, wink, cross and bars are done,
+  heart, star, hypno and laugh fall back to dot. No bloom, so a soft halo
+  is added inside the visor instead.
+
+### Which outfit the screenshot shows (inferred from the tables)
+
+Green bar eyes are style `line` in `#a5ffa3`, which belongs to head
+**Spire** (cream `#f4e9c2`, dark `#333638`, teal ear pieces), not Cat
+(pink, happy). Top **Hoodie – Purple**, bottom **Shorts – Blue**, shoes
+**Runners**, deck **Blue Marble**. The headphones are part of the head
+mesh, not a separate piece.
+
+### Not recovered
+
+- Their `hatch` shading code, bloom, FXAA and the noise texture.
+- Cloth wind and the "virtual shadows" on the character.
+- How the game picks the rider's blink seed and moods (happy on a trick
+  landing, etc.).
+
 ## Ideas worth borrowing for MindCurator World
 
 My suggestions, not Shopify's — none of this is built:
