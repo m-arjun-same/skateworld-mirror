@@ -1,7 +1,7 @@
 // Tops (with arms and hands), bottoms and shoes. Own shapes, built with the
 // kit onto the kept skeleton's rest pose. The rider faces +Z, left is +X.
 import * as THREE from 'three';
-import { Build, chain, rigid, sides, mixed, lerp } from './kit.js?v=7';
+import { Build, chain, rigid, sides, mixed, lerp } from './kit.js?v=8';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const smooth = (a, b, x) => {
@@ -28,7 +28,8 @@ export function along(pts, s) {
 export const CELLS = 4;
 export const cell = (c, r) => [c / CELLS, 1 - r / CELLS, (c + 1) / CELLS, 1 - (r + 1) / CELLS];
 // Print placed flat on the front: x0..x1 left to right as seen, y1 top.
-const frontPrint = (cl, x0, x1, y0, y1) => (p) => [lerp(cl[0], cl[2], (x1 - p.x) / (x1 - x0)), lerp(cl[3], cl[1], (p.y - y0) / (y1 - y0))];
+// (Seen from the front, the rider's +X is on the right of the picture.)
+const frontPrint = (cl, x0, x1, y0, y1) => (p) => [lerp(cl[0], cl[2], (p.x - x0) / (x1 - x0)), lerp(cl[3], cl[1], (p.y - y0) / (y1 - y0))];
 
 // ---------- torso ----------
 // The spine leans back a little on the way up; the torso follows it.
@@ -83,12 +84,14 @@ function hand(B, rig, s, kind) {
   const S = s > 0 ? 'L' : 'R';
   B.set({ slot: 4, ink: B.panel() }, rigid(`Hand${S}`));
   B.with(rig.mat('HandL'), () => {
-    // wrist: a ball big enough to hide the join with the sleeve
+    // wrist: a thick cuff that runs back up into the sleeve or forearm, so no
+    // thin joint shows between arm and hand on any body shape
     B.set({ slot: 5, ink: B.panel() });
     B.loft(
       [
-        { c: [0, -0.034, 0], r: 0.012 },
-        { c: [0, -0.026, 0], r: 0.03 },
+        { c: [0, -0.056, 0], r: 0.024 },
+        { c: [0, -0.044, 0], r: 0.034 },
+        { c: [0, -0.02, 0], r: 0.037 },
         { c: [0, -0.006, 0], r: 0.037 },
         { c: [0, 0.012, 0], r: 0.033 },
         { c: [0, 0.022, 0], r: 0.02 },
@@ -189,7 +192,7 @@ export function makeTop(spec) {
           if (spec.panels === 'side' && a > 1.2 && a < 2.0 && y < 1.07) Object.assign(out, { slot: 1, ink: q.a > 0 ? pPanelL : pPanelR });
           if (spec.front === 'pocket' && y > hem + 0.045 && y < hem + 0.15 && a < 0.95) Object.assign(out, { ink: pPocket });
           if (spec.front === 'pockets2' && y > hem + 0.04 && y < hem + 0.12 && a > 0.35 && a < 1.1) Object.assign(out, { ink: q.a > 0 ? pPanelL + 20 : pPanelR + 20 });
-          if (pr && y > pr.y[0] && y < pr.y[1] && q.a > pr.a[0] && q.a < pr.a[1]) out.uvfn = frontPrint(pr.cell, pr.x[0], pr.x[1], pr.y[0], pr.y[1]);
+          if (pr && y > pr.y[0] && y < pr.y[1] && q.a > pr.a[0] && q.a < pr.a[1]) Object.assign(out, { uvfn: frontPrint(pr.cell, pr.x[0], pr.x[1], pr.y[0], pr.y[1]), pcell: pr.cell });
           return out;
         },
       });
@@ -232,9 +235,9 @@ export function makeTop(spec) {
         const p = torsoAt(rings, 1.045, -0.62, 0.003);
         const nrm = torsoAt(rings, 1.045, -0.62, 0.02).sub(p).normalize();
         const u = v3(0, 1, 0).cross(nrm).normalize();
-        B.prism([[-0.03, -0.014], [0.03, -0.014], [0.03, 0.014], [-0.03, 0.014]], { at: p, u, v: [0, 1, 0], d: 0.006, d0: -0.002, bevel: 0.002 });
+        B.prism([[-0.038, -0.018], [0.038, -0.018], [0.038, 0.018], [-0.038, 0.018]], { at: p, u, v: [0, 1, 0], d: 0.006, d0: -0.002, bevel: 0.002 });
         B.set({ slot: 2, ink: B.panel() });
-        for (let k = 0; k < 3; k++) B.prism([[-0.02 + k * 0.014, -0.008], [-0.012 + k * 0.014, -0.008], [-0.004 + k * 0.014, 0.008], [-0.012 + k * 0.014, 0.008]], { at: p.clone().addScaledVector(nrm, 0.004), u, v: [0, 1, 0], d: 0.003, d0: 0 });
+        for (let k = 0; k < 3; k++) B.prism([[-0.027 + k * 0.018, -0.011], [-0.016 + k * 0.018, -0.011], [-0.005 + k * 0.018, 0.011], [-0.016 + k * 0.018, 0.011]], { at: p.clone().addScaledVector(nrm, 0.004), u, v: [0, 1, 0], d: 0.003, d0: 0 });
       }
 
       // collar
@@ -330,7 +333,7 @@ export function makeTop(spec) {
         const rows = long
           ? [
               [0, 0.058, 1, 0], [s0 * 0.6, 0.066, 1, 0], [s0 + 0.04, 0.066, 1, 0], [lerp(s0, sE, 0.5), 0.062, 1, 0], [sE - 0.02, 0.058, 1, 0],
-              [sE + 0.03, 0.058, 1, 1], [lerp(sE, 1, 0.5), 0.054, 1, 1], [0.935, 0.05, 1, 1], [0.94, 0.044, 2, 2], [0.985, 0.042, 2, 2], [0.99, 0.03, 3, 2],
+              [sE + 0.03, 0.058, 1, 1], [lerp(sE, 1, 0.5), 0.054, 1, 1], [0.935, 0.05, 1, 1], [0.94, 0.044, 2, 2], [0.985, 0.042, 2, 2], [0.996, 0.037, 3, 2],
             ]
           : [[0, 0.058, 1, 0], [s0 * 0.6, 0.068, 1, 0], [s0 + 0.05, 0.068, 1, 0], [lerp(s0, sE, 0.55), 0.068, 1, 0], [lerp(s0, sE, 0.6), 0.064, 2, 1], [lerp(s0, sE, 0.66), 0.064, 2, 1], [lerp(s0, sE, 0.67), 0.04, 3, 1]];
         const puff = (u) => (spec.quilt ? 1 + 0.07 * Math.abs(Math.sin(u * 16)) : 1);
@@ -356,7 +359,7 @@ export function makeTop(spec) {
           B.set({ slot: 5, ink: B.panel() });
           B.loft([{ c: at(sE - 0.035), r: 0.02 }, { c: at(sE - 0.02), r: 0.043 }, { c: at(sE + 0.02), r: 0.043 }, { c: at(sE + 0.035), r: 0.02 }], { segs: 10, path: true });
           B.set({ slot: 4, ink: B.panel() });
-          B.loft([{ c: at(sE + 0.03), r: 0.034 }, { c: at(0.9), r: 0.04 }, { c: at(0.985), r: 0.038 }, { c: at(0.99), r: 0.026 }], { segs: 10, path: true });
+          B.loft([{ c: at(sE + 0.03), r: 0.034 }, { c: at(0.9), r: 0.04 }, { c: at(0.985), r: 0.039 }, { c: at(1.0), r: 0.037 }], { segs: 10, path: true });
         }
         if (spec.rivets) {
           const d = el.clone().sub(sh).normalize();
@@ -446,12 +449,23 @@ export function makeBottom(spec) {
             const r = rows[q.i];
             const out = { slot: r[2], ink: r[2] === 0 ? pLeg : pCuff };
             if (spec.kneePanel && !short && (q.i === 3) && Math.abs(q.a) < 1.1) Object.assign(out, { slot: 1, ink: pKnee });
-            if (spec.thighPrint && q.i === 2 && Math.abs(q.a) < 0.8) out.print = { cell: spec.thighPrint, a: s > 0 ? [0.8, -0.8] : [-0.8, 0.8], i: [3, 2] };
+            if (spec.thighPrint && q.i === 2 && Math.abs(q.a) < 0.8) out.print = { cell: spec.thighPrint, a: s > 0 ? [0.8, -0.8] : [-0.8, 0.8], i: [2, 3] }; // ring 2 is the upper one: the top of the print
             if (spec.sideStripe && Math.abs(Math.abs(q.a) - Math.PI / 2) < 0.24 && r[2] === 0) Object.assign(out, { slot: 2, ink: pKnee + 30 });
             return out;
           },
         });
         for (let i = 0; i < 4; i++) B.panel();
+        if (spec.thighPrint) {
+          // two stitched-on bars above the printed marks, in the trim colour
+          const u = sK * 0.46;
+          const p = at(u);
+          const r = lerp(T, lerp(T, K, 0.5), (u - 0.1) / (sK * 0.55 - 0.1)) * 1.04;
+          B.set({ slot: 2, ink: B.panel() });
+          B.rbox([p.x + 0.006, p.y + 0.014, p.z + r - 0.003], [0.074, 0.016, 0.01], { n: 4 });
+          B.set({ slot: 2, ink: B.panel() });
+          B.rbox([p.x - 0.008, p.y - 0.012, p.z + r - 0.003], [0.046, 0.016, 0.01], { n: 4 });
+          B.set({ slot: 0, ink: pLeg }, leg(S));
+        }
         if (short) {
           // knee joint and bare shin
           B.set({ slot: 5, ink: B.panel() });

@@ -1,12 +1,13 @@
 // The kit list: every piece that can be worn, with its colourways.
 // All of it is our own; nothing here comes from the mirrored game.
-import { makeTop, makeBottom, makeShoe, cell } from './body.js?v=7';
-import { HEADS } from './heads.js?v=7';
-import { EXTRAS, DECKS } from './extras.js?v=7';
+import { makeTop, makeBottom, makeShoe, cell } from './body.js?v=8';
+import { HEADS } from './heads.js?v=8';
+import { EXTRAS, DECKS } from './extras.js?v=8';
 
 const ROBOT = '#9aa3b5';
 const JOINT = '#5b6275';
-const chest = (c, r, w = 0.075, y0 = 0.975, y1 = 1.085) => ({ cell: cell(c, r), x: [-w, w], y: [y0, y1], a: [-0.66, 0.66] });
+// (the print must sit inside the rows of chest quads it is laid on: 0.96 to 1.07)
+const chest = (c, r, w = 0.075, y0 = 0.962, y1 = 1.07) => ({ cell: cell(c, r), x: [-w, w], y: [y0, y1], a: [-0.66, 0.66] });
 
 // main, second (sleeves/panels), trim, dark, hand, detail, under
 const TOPS = [
@@ -48,7 +49,7 @@ const TOPS = [
     },
   }),
   makeTop({
-    name: 'Work shirt', collar: 'crew', front: 'buttons', sleeves: 'short', print: null, panels: 'side',
+    name: 'Work shirt', collar: 'crew', front: 'buttons', sleeves: 'short', print: { cell: cell(1, 0), x: [0.03, 0.118], y: [0.972, 1.068], a: [0.1, 1.0] }, panels: 'side',
     ways: {
       Yellow: ['#f2c230', '#f2c230', '#f4f1ea', '#23252b', ROBOT, JOINT, '#23252b'],
       Blue: ['#3a7bd9', '#3a7bd9', '#f4f1ea', '#141c33', ROBOT, JOINT, '#141c33'],
@@ -57,7 +58,7 @@ const TOPS = [
     },
   }),
   makeTop({
-    name: 'Tee', collar: 'crew', sleeves: 'short', print: chest(2, 0, 0.085, 0.94, 1.065),
+    name: 'Tee', collar: 'crew', sleeves: 'short', print: chest(2, 0, 0.085),
     ways: {
       Orange: ['#f26a1b', '#f26a1b', '#23252b', '#23252b', ROBOT, JOINT, '#23252b'],
       White: ['#f4f1ea', '#f4f1ea', '#23252b', '#23252b', ROBOT, JOINT, '#23252b'],

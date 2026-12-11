@@ -1,7 +1,7 @@
 // Every print in the lab, drawn here in code onto one sheet: chest prints,
 // thigh marks, deck graphics and the human's face. Own drawings; no image
 // files. The sheet is 4 x 4 cells; row 0 is the top row.
-//   (0,0) hoodie chest   (2,0) tee chest   (3,0) thigh marks
+//   (0,0) hoodie chest   (1,0) shirt pocket mark   (2,0) tee chest   (3,0) thigh marks
 //   (1,1) Sunrise  (2,1) Tide  (3,1) Arrow      deck graphics
 //   (0,2) Night grid  (1,2) Checker  (2,2) Split
 //   (0,3) face, eyes open   (1,3) face, eyes shut
@@ -141,6 +141,13 @@ export function drawSheet(c) {
     ring(c, 50, 50, 34, 4, '#23252b');
     ring(c, 50, 50, 26, 2, '#23252b');
     mark(c, 31, 34, 30, '#23252b');
+  });
+  // shirt pocket mark: a shield with our mark and a bar under it
+  inCell(c, 1, 0, () => {
+    poly(c, [[14, 10], [86, 10], [86, 52], [50, 84], [14, 52]], '#23252b');
+    poly(c, [[21, 17], [79, 17], [79, 49], [50, 75], [21, 49]], '#f4f1ea');
+    mark(c, 30, 20, 30, '#e2483b');
+    poly(c, [[20, 88], [80, 88], [80, 96], [20, 96]], '#23252b');
   });
   // tee chest: stacked bars and a wheel
   inCell(c, 2, 0, () => {

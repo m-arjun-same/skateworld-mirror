@@ -105,6 +105,7 @@ export class Build {
     this.ink = [];
     this.scr = [];
     this.uvp = [];
+    this.pcl = [];
     this.fuv = [];
     this.wfn = [];
     this.idx = [];
@@ -144,6 +145,10 @@ export class Build {
     this.scr.push(a.scr || 0);
     const uv = a.uvp || null;
     this.uvp.push(uv ? uv[0] : -1, uv ? uv[1] : -1);
+    // the sheet cell this print may draw from: nothing outside it is shown
+    const pc = uv && a.pcell ? a.pcell : null;
+    if (pc) this.pcl.push(Math.min(pc[0], pc[2]), Math.min(pc[1], pc[3]), Math.max(pc[0], pc[2]), Math.max(pc[1], pc[3]));
+    else this.pcl.push(-1, -1, -1, -1);
     const f = a.face ? [P.clone().sub(V3(a.face.o)).dot(V3(a.face.x)), P.clone().sub(V3(a.face.o)).dot(V3(a.face.y))] : [0, 0];
     this.fuv.push(f[0], f[1]);
     this.wfn.push(a.weight || this.weight);
@@ -161,7 +166,8 @@ export class Build {
   // o.ref ([0,0,1], where angle 0 points), o.arc [a0,a1] for an open strip,
   // o.capA / o.capB, o.flat (faceted), o.paint(q) -> attrs for one quad,
   //   q = { i, j, rings, segs, a (mid angle, 0 = front), v (0..1 along) }
-  // a quad's paint may carry print: { cell:[u0,v0,u1,v1], a:[a0,a1], i:[i0,i1] }
+  // a quad's paint may carry print: { cell:[u0,v0,u1,v1], a:[a0,a1], i:[i0,i1] },
+  // or uvfn(point) -> [u,v] together with pcell: the cell it draws from
   loft(rings, o = {}) {
     const segs = o.segs || 16;
     const R = rings.length;
@@ -241,6 +247,7 @@ export class Build {
             const u = (angle(jj) - pr.a[0]) / (pr.a[1] - pr.a[0]);
             const v = (ii - pr.i[0]) / (pr.i[1] - pr.i[0]);
             a.uvp = [lerp(pr.cell[0], pr.cell[2], u), lerp(pr.cell[1], pr.cell[3], v)];
+            a.pcell = pr.cell;
           }
           if (attrs.uvfn) a.uvp = attrs.uvfn(grid[ii][jj]);
           let n = N[ii][jj];
@@ -365,6 +372,7 @@ export class Build {
     g.setAttribute('panel', new THREE.Float32BufferAttribute(this.ink, 1));
     g.setAttribute('screen', new THREE.Float32BufferAttribute(this.scr, 1));
     g.setAttribute('uvPrint', new THREE.Float32BufferAttribute(this.uvp, 2));
+    g.setAttribute('printCell', new THREE.Float32BufferAttribute(this.pcl, 4));
     g.setAttribute('uvFace', new THREE.Float32BufferAttribute(this.fuv, 2));
     const si = new Uint16Array(n * 4);
     const sw = new Float32Array(n * 4);

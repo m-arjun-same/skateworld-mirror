@@ -1,9 +1,9 @@
 // One rider: its own copy of the kept skeleton, what it wears, its body
 // shape and its motion. No page code in here, so it runs in Node.
 import * as THREE from 'three';
-import { dress } from './kit.js?v=7';
-import { geometryOf } from './parts.js?v=7';
-import { Shaper, Kept } from './shape.js?v=7';
+import { dress } from './kit.js?v=8';
+import { geometryOf } from './parts.js?v=8';
+import { Shaper, Kept } from './shape.js?v=8';
 
 export const SLOTS = ['head', 'top', 'bottom', 'feet'];
 let seeds = 1;

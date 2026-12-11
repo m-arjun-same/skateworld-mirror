@@ -1,7 +1,7 @@
 // Add-ons and the board. Own shapes.
 import * as THREE from 'three';
-import { Build, chain, rigid, lerp } from './kit.js?v=7';
-import { torsoRings, torsoAt, along, cell } from './body.js?v=7';
+import { Build, chain, rigid, lerp } from './kit.js?v=8';
+import { torsoRings, torsoAt, along, cell } from './body.js?v=8';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const smooth = (a, b, x) => {
@@ -203,7 +203,12 @@ function makeDeck(name, colours, top, under) {
       const pTop = B.panel();
       const pEdge = B.panel();
       const pUnder = B.panel();
-      const uvOf = (cl) => (p) => [lerp(cl[0], cl[2], (p.x + 0.103) / 0.206), lerp(cl[3], cl[1], (p.z + L) / (2 * L))];
+      // The graphic lies along the board: the cell's width across it, its
+      // height along it. The underside carries it nose to tail; the top
+      // carries it on the flat between the kicks, with the kicks left in
+      // the underside colour, so a change of deck shows from above too.
+      const flat = 0.262;
+      const uvOf = (cl, half) => (p) => [lerp(cl[0], cl[2], (p.x + 0.103) / 0.206), lerp(cl[3], cl[1], (p.z + half) / (2 * half))];
       B.set({ slot: 0, ink: pTop }, w);
       B.loft(rings, {
         segs: 12,
@@ -212,11 +217,17 @@ function makeDeck(name, colours, top, under) {
         capB: { slot: 2, ink: pEdge },
         paint: (q) => {
           const c = Math.cos(q.a);
-          if (c > 0.5) return top ? { uvfn: uvOf(top) } : null;
-          if (c < -0.5) return { slot: 1, ink: pUnder, ...(under ? { uvfn: uvOf(under) } : {}) };
+          const z = (rings[q.i].c[2] + rings[q.i + 1].c[2]) / 2;
+          if (c > 0.5) {
+            if (Math.abs(z) > flat) return { slot: 1, ink: pTop + (z > 0 ? 3 : 4) };
+            return top ? { uvfn: uvOf(top, flat), pcell: top } : null;
+          }
+          if (c < -0.5) return { slot: 1, ink: pUnder, ...(under ? { uvfn: uvOf(under, L), pcell: under } : {}) };
           return { slot: 2, ink: pEdge };
         },
       });
+      B.panel();
+      B.panel();
       for (const [joint, z] of [['Front_Axle', rig.pos('Front_Axle').z], ['Back_Axle', rig.pos('Back_Axle').z]]) {
         B.set({ slot: 3, ink: B.panel() }, rigid('Deck'));
         B.rbox([0, 0.071, z], [0.06, 0.012, 0.07], { n: 4 });

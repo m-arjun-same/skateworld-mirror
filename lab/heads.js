@@ -2,8 +2,8 @@
 // with a neck that reaches down into the collar, and a screen for the eyes.
 // Slots: 0 shell, 1 second, 2 accent, 3 dark, 4 screen, 5 metal, 6 neck.
 import * as THREE from 'three';
-import { Build, chain, rigid, lerp } from './kit.js?v=7';
-import { disc, cell } from './body.js?v=7';
+import { Build, chain, rigid, lerp } from './kit.js?v=8';
+import { disc, cell } from './body.js?v=8';
 
 const SLOTS = ['shell', 'second', 'accent', 'dark', 'screen', 'metal', 'neck'];
 const ZC = -0.01; // helmet centre line, a little behind the neck
@@ -139,7 +139,7 @@ const cat = head(
     'Pink white': ['#ff8fb4', '#f6f2f4', '#ffd23f', '#3a2733', '#1a1016', '#8b9098', '#3a2733'],
     'Blue orange': ['#2f62d6', '#e9eef7', '#ff8a2a', '#182544', '#0c1220', '#8b9098', '#182544'],
   },
-  { y: 1.35, spacing: 0.098, size: 0.02, style: 'bar', colour: '#9dff9a' },
+  { y: 1.35, spacing: 0.104, size: 0.026, style: 'bar', colour: '#9dff9a' },
   (B) => {
     const rings = shellRings(HELMET.map((r) => [r[0], r[1] * 1.02, r[2], r[3], 2.3]));
     const pS = B.base.ink;
@@ -191,7 +191,7 @@ const facet = head(
     'Bone red': ['#e9e2d0', '#b9b09a', '#e23a2e', '#23252b', '#101216', '#7d8496', '#23252b'],
     'Steel cyan': ['#5d6b82', '#3a4558', '#2fe0e6', '#171c26', '#0b0f16', '#aab2c2', '#171c26'],
   },
-  { y: 1.366, spacing: 0.1, size: 0.02, style: 'slit', colour: '#ff5fb0' },
+  { y: 1.366, spacing: 0.108, size: 0.021, style: 'slit', colour: '#ff5fb0' },
   (B) => {
     const rings = shellRings(FACET, ZC);
     const pS = B.base.ink;
@@ -278,7 +278,7 @@ const block = head(
     'Red': ['#d9413a', '#a82c28', '#f4f1ea', '#23252b', '#14161a', '#8b9098', '#3a3d46'],
     'Grey green': ['#aeb6bd', '#858e96', '#4fd66b', '#23252b', '#0e1a10', '#5d646c', '#3a3d46'],
   },
-  { y: 1.36, spacing: 0.1, size: 0.024, style: 'square', colour: '#fff2a3' },
+  { y: 1.36, spacing: 0.094, size: 0.028, style: 'square', colour: '#fff2a3' },
   (B) => {
     const rows = [[1.222, 0.09, 0.07, 0.07, 5], [1.24, 0.156, 0.118, 0.112, 6], [1.3, 0.16, 0.122, 0.116, 7], [1.42, 0.16, 0.122, 0.116, 7], [1.48, 0.156, 0.118, 0.112, 6], [1.496, 0.13, 0.096, 0.09, 5]];
     const rings = shellRings(rows, ZC);
@@ -325,7 +325,7 @@ const fin = head(
     'Green black': ['#3fae5a', '#23252b', '#f2c230', '#142016', '#0b120c', '#9aa3b5', '#142016'],
     'Orange grey': ['#f26a1b', '#8b9098', '#f4f1ea', '#23252b', '#14161a', '#c8ced6', '#23252b'],
   },
-  { y: 1.362, spacing: 0.086, size: 0.017, style: 'tall', colour: '#ffffff' },
+  { y: 1.362, spacing: 0.09, size: 0.021, style: 'tall', colour: '#ffffff' },
   (B) => {
     const rows = HELMET.map((r) => [r[0] * 1.012 - 0.014, r[1] * 0.9, r[2] * 1.02, r[3] * 1.04, 2.6]);
     const rings = shellRings(rows, ZC);
@@ -347,7 +347,7 @@ const fin = head(
     // crest
     B.set({ slot: 2, ink: B.panel() });
     B.prism([[0.1, 0.0], [0.07, 0.07], [-0.02, 0.11], [-0.16, 0.06], [-0.19, -0.05], [-0.1, -0.02]], { at: [0, 1.488, ZC], u: [0, 0, 1], v: [0, 1, 0], d: 0.026, bevel: 0.006 });
-    earPods(B, 0.132, 1.33, ZC, 0.038, 1);
+    earPods(B, 0.132, 1.33, ZC, 0.03, 5);
   },
 );
 
@@ -356,16 +356,38 @@ const HUMAN = [
   [1.208, 0.026, 0.05, 0.03], [1.23, 0.066, 0.088, 0.066], [1.262, 0.094, 0.108, 0.096], [1.3, 0.108, 0.116, 0.114], [1.34, 0.115, 0.118, 0.124],
   [1.38, 0.117, 0.117, 0.127], [1.42, 0.113, 0.112, 0.124], [1.455, 0.1, 0.098, 0.11], [1.485, 0.074, 0.072, 0.084], [1.503, 0.04, 0.04, 0.046],
 ];
-function tuft(B, from, to, r, flatness = 0.45) {
-  const a = new THREE.Vector3(...from);
-  const b = new THREE.Vector3(...to);
-  const mid = a.clone().lerp(b, 0.5).add(new THREE.Vector3(0, 0.012, 0));
-  B.loft([{ c: a, r: [r, r * flatness] }, { c: mid, r: [r * 0.8, r * flatness * 0.8] }, { c: b, r: [r * 0.08, r * 0.05] }], { segs: 6, path: true, ref: [0, 0, 1], capA: true, capB: true });
+// Where the skull's skin is at height y and angle a (0 = front), d metres out.
+function skull(y, a, d = 0) {
+  const rows = HUMAN;
+  const yy = Math.min(rows[rows.length - 1][0], Math.max(rows[0][0], y));
+  let k = 0;
+  while (k < rows.length - 2 && rows[k + 1][0] < yy) k++;
+  const t = (yy - rows[k][0]) / (rows[k + 1][0] - rows[k][0]);
+  const m = (i) => lerp(rows[k][i], rows[k + 1][i], t) + d;
+  const sp = (x) => Math.sign(x) * Math.pow(Math.abs(x), 2 / 2.25);
+  const cz = Math.cos(a);
+  return new THREE.Vector3(m(1) * sp(Math.sin(a)), y, ZC + (cz >= 0 ? m(2) : m(3)) * sp(cz));
+}
+// One lock of hair: a flat, curved strip that swells and then tapers to a
+// soft point. pts: three points it bends through. w: its width.
+const LOCK = [0.55, 0.92, 1, 0.84, 0.52, 0.14];
+function lock(B, pts, w, thick = 0.3) {
+  const [p0, p1, p2] = pts;
+  const mid = new THREE.Vector3(0, 1.36, ZC);
+  const rings = LOCK.map((k, i) => {
+    const t = i / (LOCK.length - 1);
+    const c = p0.clone().multiplyScalar((1 - t) * (1 - t)).addScaledVector(p1, 2 * t * (1 - t)).addScaledVector(p2, t * t);
+    const out = c.clone().sub(mid);
+    if (out.lengthSq() < 1e-8) out.set(0, 1, 0);
+    return { c, r: [w * 0.5 * k, Math.max(0.004, w * thick * 0.5 * k)], f: out.normalize(), n: 2.4 };
+  });
+  B.set({ slot: 1, ink: B.panel() });
+  B.loft(rings, { segs: 6, path: true, capA: true, capB: true });
 }
 const hair = head(
   'Hair (human)',
   {
-    'Black hair': ['#f0c8a8', '#23202a', '#e2483b', '#23202a', '#f0c8a8', '#3a3550', '#f0c8a8'],
+    'Black hair': ['#f0c8a8', '#2a2633', '#e2483b', '#23202a', '#f0c8a8', '#3a3550', '#f0c8a8'],
     'Silver hair': ['#f3d2b8', '#c9d0e0', '#3a6fe0', '#23202a', '#f3d2b8', '#9aa4c2', '#f3d2b8'],
     'Red hair': ['#c98f6a', '#b3261e', '#f2c230', '#23202a', '#c98f6a', '#7a1712', '#c98f6a'],
   },
@@ -373,45 +395,42 @@ const hair = head(
   (B) => {
     const rings = shellRings(HUMAN.map((r) => [...r, 2.25]), ZC);
     const pFace = B.panel();
-    const fc = cell(0, 3);
-    const uv = (p) => [lerp(fc[0], fc[2], (0.105 - p.x) / 0.21), lerp(fc[3], fc[1], (p.y - 1.225) / 0.21)];
-    B.loft(rings, { segs: 24, capB: true, paint: (q) => (Math.abs(q.a) < 1.05 && q.i >= 1 && q.i <= 6 ? { ink: pFace, scr: 2, uvfn: uv } : null) });
+    // the face is drawn by the look's shader on these quads (screen kind 2),
+    // measured from the middle of the eye line
+    B.loft(rings, { segs: 24, capB: true, paint: (q) => (Math.abs(q.a) < 1.05 && q.i >= 1 && q.i <= 6 ? { ink: pFace, scr: 2, face: face(1.324) } : null) });
     // ears
     B.mirror(() => {
       B.set({ slot: 0, ink: B.panel() });
       B.loft([{ c: [0.112, 1.31, -0.02], r: [0.012, 0.014] }, { c: [0.126, 1.34, -0.026], r: [0.012, 0.022] }, { c: [0.122, 1.37, -0.03], r: [0.008, 0.014] }], { segs: 6, path: true, ref: [0, 0, 1], capA: true, capB: true });
     });
-    // hair: a cap over the top and back, then tufts
+    // hair: a close cap over the top and back, then layers of locks over it
     B.set({ slot: 1, ink: B.panel() });
-    const cap = rings.slice(3).map((r) => ({ c: [0, r.y + 0.006, ZC - 0.004], r: [r.r[0] + 0.014, r.r[1] + 0.012, r.r[2] + 0.018], n: 2.25, y: r.y }));
+    const cap = rings.slice(3).map((r) => ({ c: [0, r.y + 0.006, ZC - 0.004], r: [r.r[0] + 0.012, r.r[1] + 0.01, r.r[2] + 0.016], n: 2.25, y: r.y }));
     B.loft(cap, { segs: 24, capB: true, paint: (q) => (cap[q.i].y < 1.41 && Math.abs(q.a) < 1.5 ? { skip: true } : null) });
-    const T = (...args) => {
-      B.set({ slot: 1, ink: B.panel() });
-      tuft(B, ...args);
-    };
-    // fringe
-    T([-0.085, 1.45, 0.07], [-0.1, 1.345, 0.098], 0.036);
-    T([-0.045, 1.465, 0.09], [-0.056, 1.36, 0.118], 0.038);
-    T([0.0, 1.47, 0.098], [0.012, 1.345, 0.126], 0.04);
-    T([0.045, 1.465, 0.09], [0.062, 1.365, 0.116], 0.038);
-    T([0.085, 1.45, 0.07], [0.104, 1.35, 0.094], 0.036);
-    // side locks
-    T([-0.115, 1.42, 0.02], [-0.118, 1.27, 0.05], 0.03);
-    T([0.115, 1.42, 0.02], [0.118, 1.27, 0.05], 0.03);
-    // crown spikes
-    T([0.0, 1.49, 0.02], [0.02, 1.575, 0.05], 0.05, 0.6);
-    T([-0.06, 1.48, -0.01], [-0.11, 1.56, 0.0], 0.046, 0.6);
-    T([0.06, 1.48, -0.01], [0.12, 1.55, -0.02], 0.046, 0.6);
-    T([0.0, 1.485, -0.06], [0.0, 1.56, -0.13], 0.05, 0.6);
-    T([-0.08, 1.45, -0.08], [-0.15, 1.49, -0.14], 0.044, 0.6);
-    T([0.08, 1.45, -0.08], [0.15, 1.49, -0.14], 0.044, 0.6);
-    // nape
-    T([-0.06, 1.33, -0.12], [-0.08, 1.225, -0.14], 0.04);
-    T([0.0, 1.33, -0.13], [0.0, 1.21, -0.155], 0.044);
-    T([0.06, 1.33, -0.12], [0.08, 1.225, -0.14], 0.04);
-    // a hair clip
-    B.set({ slot: 2, ink: B.panel() });
-    B.rbox([0.104, 1.432, 0.062], [0.012, 0.016, 0.05], { n: 4 });
+    // under layer: long locks down the back and sides to the nape
+    for (let k = 0; k < 9; k++) {
+      const a = lerp(1.75, Math.PI * 2 - 1.75, k / 8);
+      const side = Math.abs(Math.cos(a)); // 0 at the sides... 1 at the very back
+      const low = lerp(1.275, 1.225, side);
+      lock(B, [skull(1.45, a, 0.012), skull(1.345, a + 0.05, 0.03), skull(low, a - 0.04, 0.03)], 0.062);
+    }
+    // crown layer: locks falling from the whorl, each ending over the layer below
+    for (let k = 0; k < 11; k++) {
+      const a = (k / 11) * Math.PI * 2 + 0.28;
+      const front = Math.cos(a) > 0.3;
+      const tip = front ? 1.435 : 1.385 + 0.012 * (k % 2);
+      lock(B, [skull(1.5, a, 0.004), skull(1.47, a + 0.16, 0.026), skull(tip, a + 0.34, 0.022)], 0.07, 0.34);
+    }
+    // fringe: five locks swept a little to one side, stopping above the brows
+    for (let k = 0; k < 5; k++) {
+      const a = (k - 2) * 0.36;
+      const tip = [1.384, 1.372, 1.39, 1.374, 1.386][k];
+      lock(B, [skull(1.478, a, 0.014), skull(1.44, a + 0.05, 0.032), skull(tip, a + 0.13, 0.014)], 0.062, 0.3);
+    }
+    // side locks in front of the ears
+    for (const sx of [-1, 1]) lock(B, [skull(1.435, sx * 1.22, 0.012), skull(1.35, sx * 1.14, 0.024), skull(1.268, sx * 1.2, 0.008)], 0.04, 0.34);
+    // one loose lock standing up from the crown
+    lock(B, [new THREE.Vector3(0.01, 1.5, -0.02), new THREE.Vector3(0.03, 1.565, -0.03), new THREE.Vector3(0.075, 1.548, 0.0)], 0.03, 0.4);
   },
   { neckR: 0.044, human: true },
 );
