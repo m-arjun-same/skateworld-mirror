@@ -132,6 +132,143 @@ the mirror is opened:
   address with, changed from `/skate` to `/skateworld-mirror/skate`.
 - Nothing else in any script was edited.
 
+## How the character is assembled
+
+Read on 11 December 2026 from the `.glb` files parsed as data (header JSON,
+plus a local decode of the compressed buffers with the stock meshoptimizer
+decoder) and from a text read of the `World` and `VirtualShadows` scripts.
+None of the page's scripts were run. Things marked "inferred" were not
+seen working.
+
+### There is no body
+
+The skater is a robot made only of what it wears. Four skinned pieces
+(head, top, bottom, feet) plus the board make the whole figure; hands are
+part of the top, legs part of the bottom. There is no skin-coloured body
+mesh underneath.
+
+| File | What it holds | Triangles |
+|---|---|---|
+| `rider` | The skeleton `Armature_V1` (36 joints) and a stand-in board mesh `Board_mesh` (positions and weights only, uncompressed) | 3,516 |
+| `Head_*` (8) | One skinned head each, weighted to Chest/Neck/Head | 1,484 – 2,690 |
+| `top_*` (5) | One skinned top each, including arms and hands | 3,390 – 4,662 |
+| `bottom_*` (5) | One skinned bottom each | 1,250 – 1,978 |
+| `feet_*` (5) | One skinned pair of shoes each | 2,580 – 4,706 |
+| `board` | The real deck, skinned to 6 board joints | 3,516 |
+| `skate` | A separate static skate prop (not skinned), custom `_UBER_COLOR` attributes | 3,558 |
+| `clips` | 37 bare nodes and 168 animations, no mesh | 0 |
+
+A full outfit is roughly 9,000 – 14,000 triangles plus the board.
+
+- **Compression:** every piece except `rider` requires
+  `EXT_meshopt_compression` (no Draco, no textures inside the files).
+  `skate` and the small props also use `KHR_mesh_quantization`.
+- **Made with:** glTF-Transform v4.5.1; `skate` by a script named
+  `scripts/skate/build_skate.ts`.
+- **Each piece carries its own copy of the whole armature** (38 nodes),
+  with the same joint order and the same inverse bind matrices as
+  `rider`, so any piece can be bound to the one live skeleton.
+
+### The skeleton (`Armature_V1`, 36 joints)
+
+`Root` → `Hip` → `Spine1` → `Spine2` → `Chest` → `Neck` → `Head`;
+`Chest` → `Arm_Upper.L/R` → `Arm_Lower.L/R`; `Chest` → `Arm_IK.L/R` and
+`Hand_IK.L/R` → `Hand.L/R`; `Hip` → `Leg_Upper.L/R` → `Leg_Lower.L/R`;
+`Root` → `Leg_IK.L/R` → `foot.L/R` → `toe.L/R`; `Root` →
+`Leg_Target.L/R`; `Root` → `Board` → `Deck` → `Front_Bend`,
+`Center_Bend`, `Back_Bend`; `Board` → `Front_Axle`, `Back_Axle`.
+
+- The board is part of the same skeleton, so a trick clip moves rider
+  and board together.
+- Hands and feet hang off IK control joints, not off the lower arm and
+  lower leg. The clips are baked, so they play without an IK solver; the
+  script also has its own foot code (`Leg_IK`, `Leg_Target`) for pushing.
+- Rest pose: about 1.55 m tall, facing +Z, head joint at 1.23 m, board
+  under the feet at the origin.
+
+### How pieces are attached (from the `World` script)
+
+1. Load `rider`, find `Board_mesh`, take its skeleton and its parent.
+2. For each slot, take the first skinned mesh in the piece's file and
+   make a new skinned mesh from its geometry, **bound to the rider's
+   skeleton** with the rider's bind matrix. The piece's own armature is
+   thrown away.
+3. Name it `wear:head`, `wear:top`, `wear:bottom`, `wear:feet`,
+   `wear:board` and add it beside `Board_mesh`. New pieces are added
+   hidden as `wear:<slot>~` and swapped in when ready; the stand-in
+   board is hidden once the real deck is on.
+4. A function `mergeWearables` can merge the four pieces into one
+   `wear:body` mesh (fewer draw calls for other skaters — inferred).
+
+### How colour works (no textures on the clothes)
+
+- Each vertex stores a **colour index** in `TEXCOORD_0` x (raw integer
+  0, 1, 2 …; y is 0).
+- **Heads:** the mesh extras carry a `colours` list of hex values; index
+  → colour.
+- **Tops, bottoms, feet:** the mesh extras carry a `cells` list. A table
+  in the `VirtualShadows` script (104 named palette colours, 15
+  garments) maps each cell to a part ("Primary", "Secondary", "Detail
+  3" …) and each **colourway** maps parts to palette colours. A shade
+  number darkens or lightens by steps of 0.87. That is how one hoodie
+  file gives Green, Blue, Dark Blue, Purple and Brown. 52 colourways in
+  all; every cell in every file is covered by the table (checked).
+- **Board:** 8 cells and 8 decks ("Purple Wave", "Blue Marble", "Steps",
+  "Slash", "Chevron" and three event decks), each deck with 8 colours
+  and a graphic placed from the `Logos_and_Patterns` atlas. Index →
+  deck colour is inferred from the matching counts.
+- Other vertex data: `COLOR_1` (small sets of values, probably masks),
+  `TEXCOORD_1/2`, and `_PRINT_1/_PRINT_2` (where a chest or leg print
+  from the atlas goes). Not decoded further.
+- **Faces:** each head's extras describe a `screen` (an ellipsoid or
+  sphere patch on the Head joint, with aspect and height). The eyes are
+  drawn on it by a shader, not modelled.
+
+### The animations (`clips`, 168)
+
+Rotation and translation tracks on the joints by name (the four landing
+clips also scale). 76 are originals, 8 are `__turned` twins of the
+sideways slides, and 84 are `__switch` twins of all of those (the same
+move in the other stance).
+
+- **Riding:** Ride Idle (5.8 s), Push, Slow Stop, Brake Frontside,
+  Stand Idle (9.5 s), Stand Pivot, Step Off, Jump on Board.
+- **Flip tricks:** Ollie, Kickflip, 360 Flip, Impossible, Hardflip,
+  360 Shuv, Varial Kickflip, Wallkick.
+- **Grinds and slides:** 50-50, 5-0, Nose Grind, BS/FS Boardslide,
+  BS/FS Noseslide, BS/FS Bluntslide, BS/FS Darkslide (+ Dark Enter/Exit).
+- **Manuals:** Manual, Nose Manual, Casper Slide, Nose Casper Slide,
+  Primo Slide, each with Enter/Exit.
+- **Grabs:** Method, Mute, Stalefish, Judo, Indy, Crossbone, Nose Grab,
+  Tail Grab, Tuck Knee, Melon, each with Intro and Outro.
+- **Landings and hits:** Soft Landing 1/2, Hard Landing 1/2, Soft Hit,
+  Hard Hit.
+
+How a clip is chosen (from the script's tables, not seen running): a
+list marks each clip as looping or one-shot; named actions map to clips
+with a speed and a blend time (for example Jump → Ollie, 0.25 s
+blend); grabs play Intro → hold → Outro; a grind's clip is picked from
+how the board meets the rail (forward or backward, nose, tail or
+centre), with the `__turned` twin for the other facing; `__switch`
+twins are used when the rider is in switch stance.
+
+### The named people
+
+`ClothingMerchant`, `ConstructionGuy`, `FoodGuy`, `Lifeguard`,
+`ServerGuy` and `SkateMerchant` are single skinned meshes (7,900 –
+12,600 triangles) on a second skeleton, `Armature_NPCs` (20 – 21
+joints), each with 3 animations of its own. `GroundCargoBot` has its
+own skeleton and 4 animations. In the game they are labelled as bots
+("Lifeguard Bot", "Shipping Bot", "Deck Bot", "Ice Cream Bot", "Tailor
+Bot").
+
+### Character lab
+
+`/lab/` on this site is a small page of our own code that puts the rider
+together from these files the same way, swaps pieces and colourways,
+and plays any clip. It also offers one head piece we made ourselves
+(`lab/own/`), to show an own-made part riding on their skeleton.
+
 ## Ideas worth borrowing for MindCurator World
 
 My suggestions, not Shopify's — none of this is built:
