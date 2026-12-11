@@ -137,10 +137,21 @@ export function drawSheet(c) {
   c.clearRect(0, 0, SHEET, SHEET);
   // hoodie chest: a round sun badge with our mark
   inCell(c, 0, 0, () => {
-    dot(c, 50, 50, 34, '#ffd23f');
-    ring(c, 50, 50, 34, 4, '#23252b');
-    ring(c, 50, 50, 26, 2, '#23252b');
-    mark(c, 31, 34, 30, '#23252b');
+    // the cell is laid 20 cm wide and 14 cm high, so the drawing is
+    // squeezed sideways here to come out round on the chest
+    c.save();
+    c.translate(50, 54);
+    c.scale(0.715, 1);
+    c.translate(-50, -54);
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      poly(c, [[50 + Math.cos(a - 0.13) * 34, 54 + Math.sin(a - 0.13) * 34], [50 + Math.cos(a) * 45, 54 + Math.sin(a) * 45], [50 + Math.cos(a + 0.13) * 34, 54 + Math.sin(a + 0.13) * 34]], '#ff8a2a');
+    }
+    dot(c, 50, 54, 36, '#ffd23f');
+    ring(c, 50, 54, 36, 4.5, '#23252b');
+    ring(c, 50, 54, 27, 2.5, '#23252b');
+    mark(c, 30, 37, 32, '#23252b');
+    c.restore();
   });
   // shirt pocket mark: a shield with our mark and a bar under it
   inCell(c, 1, 0, () => {

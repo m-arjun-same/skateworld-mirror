@@ -53,6 +53,7 @@
     .wrap { flex-direction: row; height: 100%; }
     .stage { flex: 1 1 auto; height: auto; min-height: 0; }
     .panel { flex: 0 0 400px; width: 400px; overflow-y: auto; }
+    body.lined .wrap { max-width: none; }
   }
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
@@ -131,6 +132,6 @@
     <p class="small">The motion file moves the rider and board around a root that stays still; the game's physics adds the jump. "Add the jump" stands in for that: the root is lifted so the board never goes under the ground, and gets a jump arc while both feet are up. Eyes blink about every 3.5 seconds. Notes: <a href="https://github.com/m-arjun-same/skateworld-mirror/blob/main/STUDY.md">STUDY.md</a>.</p>
   </div>
 </div>
-<script type="module" src="./lab.js?v=8"></script>
+<script type="module" src="./lab.js?v=9"></script>
 </body>
 </html>

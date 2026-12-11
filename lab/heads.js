@@ -2,8 +2,8 @@
 // with a neck that reaches down into the collar, and a screen for the eyes.
 // Slots: 0 shell, 1 second, 2 accent, 3 dark, 4 screen, 5 metal, 6 neck.
 import * as THREE from 'three';
-import { Build, chain, rigid, lerp } from './kit.js?v=8';
-import { disc, cell } from './body.js?v=8';
+import { Build, chain, rigid, lerp } from './kit.js?v=9';
+import { disc, cell } from './body.js?v=9';
 
 const SLOTS = ['shell', 'second', 'accent', 'dark', 'screen', 'metal', 'neck'];
 const ZC = -0.01; // helmet centre line, a little behind the neck
@@ -170,12 +170,6 @@ const cat = head(
       });
     });
     earPods(B, 0.146, 1.33, -0.012, 0.04);
-    // chin vents
-    B.set({ slot: 5, ink: B.panel() });
-    for (const x of [-0.03, 0, 0.03]) {
-      B.rbox([x, 1.262, 0.122], [0.018, 0.03, 0.012], { n: 4 });
-      B.set({ ink: B.panel() });
-    }
   },
 );
 

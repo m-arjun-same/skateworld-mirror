@@ -1,7 +1,7 @@
 // Tops (with arms and hands), bottoms and shoes. Own shapes, built with the
 // kit onto the kept skeleton's rest pose. The rider faces +Z, left is +X.
 import * as THREE from 'three';
-import { Build, chain, rigid, sides, mixed, lerp } from './kit.js?v=8';
+import { Build, chain, rigid, sides, mixed, lerp } from './kit.js?v=9';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const smooth = (a, b, x) => {
@@ -229,15 +229,29 @@ export function makeTop(spec) {
           B.loft([{ c: b.clone().add(v3(0, 0.004, 0)), r: 0.0085 }, { c: b.clone().add(v3(0, -0.022, 0.001)), r: 0.0075 }], { segs: 6, path: true, capA: true, capB: true });
         }
       }
-      // chest badge: our own mark, a small plate
+      // chest badge: our own mark on a raised plate with a trim border, on
+      // the rider's left chest. That side is turned to the opening view (on
+      // the right chest it was all but edge-on there), and the place is
+      // below the line a sling strap takes and clear of its buckle.
       if (spec.badge) {
-        B.set({ slot: 3, ink: B.panel() });
-        const p = torsoAt(rings, 1.045, -0.62, 0.003);
-        const nrm = torsoAt(rings, 1.045, -0.62, 0.02).sub(p).normalize();
+        const y = 1.03;
+        const a = 0.58;
+        const p = torsoAt(rings, y, a, 0.004);
+        const nrm = torsoAt(rings, y, a, 0.03).sub(p).normalize();
         const u = v3(0, 1, 0).cross(nrm).normalize();
-        B.prism([[-0.038, -0.018], [0.038, -0.018], [0.038, 0.018], [-0.038, 0.018]], { at: p, u, v: [0, 1, 0], d: 0.006, d0: -0.002, bevel: 0.002 });
-        B.set({ slot: 2, ink: B.panel() });
-        for (let k = 0; k < 3; k++) B.prism([[-0.027 + k * 0.018, -0.011], [-0.016 + k * 0.018, -0.011], [-0.005 + k * 0.018, 0.011], [-0.016 + k * 0.018, 0.011]], { at: p.clone().addScaledVector(nrm, 0.004), u, v: [0, 1, 0], d: 0.003, d0: 0 });
+        const w = 0.042;
+        const h = 0.027;
+        const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+        B.set({ slot: 2, ink: B.panel() }); // border, in the trim colour
+        B.prism(rect(-w, -h, w, h), { at: p, u, v: [0, 1, 0], d: 0.008, d0: -0.003, bevel: 0.002 });
+        B.set({ slot: 3, ink: B.panel() }); // dark plate
+        B.prism(rect(-w + 0.007, -h + 0.007, w - 0.007, h - 0.007), { at: p.clone().addScaledVector(nrm, 0.005), u, v: [0, 1, 0], d: 0.004, d0: 0 });
+        B.set({ slot: 0, ink: B.panel() }); // three slanted bars in the main colour
+        for (let k = 0; k < 3; k++) {
+          const x = -0.03 + k * 0.018;
+          B.prism([[x, -0.014], [x + 0.013, -0.014], [x + 0.024, 0.014], [x + 0.011, 0.014]], { at: p.clone().addScaledVector(nrm, 0.009), u, v: [0, 1, 0], d: 0.003, d0: 0 });
+          B.set({ ink: B.panel() });
+        }
       }
 
       // collar

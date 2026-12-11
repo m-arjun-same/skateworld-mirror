@@ -1,13 +1,13 @@
 // The kit list: every piece that can be worn, with its colourways.
 // All of it is our own; nothing here comes from the mirrored game.
-import { makeTop, makeBottom, makeShoe, cell } from './body.js?v=8';
-import { HEADS } from './heads.js?v=8';
-import { EXTRAS, DECKS } from './extras.js?v=8';
+import { makeTop, makeBottom, makeShoe, cell } from './body.js?v=9';
+import { HEADS } from './heads.js?v=9';
+import { EXTRAS, DECKS } from './extras.js?v=9';
 
 const ROBOT = '#9aa3b5';
 const JOINT = '#5b6275';
 // (the print must sit inside the rows of chest quads it is laid on: 0.96 to 1.07)
-const chest = (c, r, w = 0.075, y0 = 0.962, y1 = 1.07) => ({ cell: cell(c, r), x: [-w, w], y: [y0, y1], a: [-0.66, 0.66] });
+const chest = (c, r, w = 0.075, y0 = 0.962, y1 = 1.07, a = 0.66) => ({ cell: cell(c, r), x: [-w, w], y: [y0, y1], a: [-a, a] });
 
 // main, second (sleeves/panels), trim, dark, hand, detail, under
 const TOPS = [
@@ -21,7 +21,7 @@ const TOPS = [
     },
   }),
   makeTop({
-    name: 'Hoodie', collar: 'hood', front: 'pocket', ribHem: true, drawstrings: true, sleeves: 'long', print: chest(0, 0),
+    name: 'Hoodie', collar: 'hood', front: 'pocket', ribHem: true, drawstrings: true, sleeves: 'long', print: chest(0, 0, 0.1, 0.962, 1.105, 0.95), // a chest-sized graphic, 20 cm by 14 cm
     ways: {
       Purple: ['#6a3fb5', '#6a3fb5', '#55309a', '#22202a', ROBOT, JOINT, '#22202a'],
       Green: ['#3fae5a', '#3fae5a', '#2f8a46', '#1c2a20', ROBOT, JOINT, '#1c2a20'],

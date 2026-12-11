@@ -2,7 +2,7 @@
 // own sheet, glowing eyes on the visor screens, and ink lines.
 // Own GLSL for WebGL and own numbers throughout.
 import * as THREE from 'three';
-import { drawSheet, SHEET } from './prints.js?v=8';
+import { drawSheet, SHEET } from './prints.js?v=9';
 
 export const EYE_STYLES = ['off', 'dot', 'bar', 'slit', 'square', 'tall', 'ring', 'happy', 'sleepy', 'cross'];
 export const BLINK_EVERY = 3.5; // seconds between blinks
@@ -377,7 +377,13 @@ export function makeInk(renderer) {
       // The line is drawn this far either side of an edge, so it comes out
       // about twice as thick: a 380th of the view's height each side,
       // never under 1.6 screen pixels.
-      post.uniforms.uWidth.value = Math.max(1.6 * renderer.getPixelRatio(), h / 380);
+      this.full = Math.max(1.6 * renderer.getPixelRatio(), h / 380);
+      post.uniforms.uWidth.value = this.full;
+    },
+    // k: 1 at the single-rider distance, smaller as the view pulls back.
+    // A line of fixed width swallowed a small, far figure in ink.
+    thin(k) {
+      post.uniforms.uWidth.value = Math.max(0.8 * renderer.getPixelRatio(), (this.full || 1.5) * Math.min(1, k));
     },
     render(scene, camera, skip) {
       renderer.setRenderTarget(colour);

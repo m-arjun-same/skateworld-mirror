@@ -4,16 +4,17 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/meshopt/meshopt_decoder.js';
-import { makeOrbit } from './orbit.js?v=8';
-import { readRig } from './kit.js?v=8';
-import { KIT } from './parts.js?v=8';
-import { Character, SLOTS } from './character.js?v=8';
-import { makeLook, makeInk, makeBackdrop, makeBlob, makePrints, setEyes, blinkAt, SUN, EYE_STYLES } from './look.js?v=8';
-import { SHAPE_KEYS, SHAPE_LABELS, SHAPE_RANGE, SHAPE_PRESETS, shapeOf } from './shape.js?v=8';
-import { CAST } from './cast.js?v=8';
-import { makeOwnActions, restFromScene } from './actions.js?v=8';
+import { makeOrbit } from './orbit.js?v=9';
+import { readRig } from './kit.js?v=9';
+import { KIT } from './parts.js?v=9';
+import { Character, SLOTS } from './character.js?v=9';
+import { makeLook, makeInk, makeBackdrop, makeBlob, makePrints, setEyes, blinkAt, SUN, EYE_STYLES } from './look.js?v=9';
+import { SHAPE_KEYS, SHAPE_LABELS, SHAPE_RANGE, SHAPE_PRESETS, shapeOf } from './shape.js?v=9';
+import { CAST } from './cast.js?v=9';
+import { makeOwnActions, restFromScene } from './actions.js?v=9';
+import { lineUp, boxOf, boxThrough, faceCamera } from './lineup.js?v=9';
 
-const V = '?v=8';
+const V = '?v=9';
 const EYE_COLOURS = ['#a5ffa3', '#ffa3f5', '#a3f3ff', '#fff2a3', '#ffc5a3', '#ff5fb0', '#ffffff', '#ff6b5e'];
 const OFF_BOARD = new Set(['Stand Idle', 'Step Off', 'Stand Pivot', 'Jump on Board']);
 
@@ -78,7 +79,14 @@ function placeBlob(ch) {
   // between the rider and the board, drawn out along the board (Z)
   const k = Math.max(0.55, 1 - ch.lift * 0.6);
   b.position.set((_hip.x + board.x) / 2, 0.004, (_hip.z + board.z) / 2);
-  b.scale.set((0.3 + Math.abs(_hip.x - board.x) * 0.5) * k, (0.5 + Math.abs(_hip.z - board.z) * 0.5) * k, 1);
+  // the ellipse turns with the rider; its size comes from how far the hip is from the board, measured in the rider's own directions
+  const turn = ch.root.rotation.y;
+  const dx = _hip.x - board.x;
+  const dz = _hip.z - board.z;
+  const across = Math.abs(dx * Math.cos(turn) - dz * Math.sin(turn));
+  const along = Math.abs(dx * Math.sin(turn) + dz * Math.cos(turn));
+  b.rotation.z = turn;
+  b.scale.set((0.3 + across * 0.5) * k, (0.5 + along * 0.5) * k, 1);
   b.material.uniforms.uStrength.value = 0.55 * k;
 }
 function dropBlob(ch) {
@@ -121,6 +129,7 @@ function resize() {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   if (ink) ink.setSize();
+  if (lineup.length) placeLineup();
 }
 window.addEventListener('resize', resize);
 
@@ -232,11 +241,10 @@ function frontView() {
 
 // ---------- line-up ----------
 let lineup = [];
-const ROW_GAP = 0.82; // between riders in a row
-const tanHalf = () => Math.tan((camera.fov * Math.PI) / 360);
+const sunDir = SUN.clone(); // where the light comes from now
 
-// Two rows, five in front and four behind in the gaps, so the cast fills
-// the view instead of standing in one long thin line.
+// One straight row of the whole cast across the screen (two straight rows
+// on a narrow screen), each rider a little turned, the camera square-on.
 function showLineup(on) {
   for (const ch of lineup) {
     dropBlob(ch);
@@ -246,43 +254,54 @@ function showLineup(on) {
   main.root.visible = !on;
   $('lineup').textContent = on ? 'Back to one rider' : 'Line-up of the whole cast';
   $('lineup').setAttribute('aria-pressed', on ? 'true' : 'false');
+  // the line-up gets the whole width of a wide window, so the row is not small
+  document.body.classList.toggle('lined', on);
+  resize();
   if (!on) {
+    orbit.state.max = 16;
+    sunDir.copy(SUN);
     frontView();
     return;
   }
   const idle = clips.get('Ride Idle') || currentClip();
-  const front = Math.ceil(CAST.length / 2);
   CAST.forEach((c, i) => {
     const ch = new Character(riderScene, rig, materialFor);
-    // On the board the riders stand across it and look along +X and +Z,
-    // so the rows run along Z and are seen from +X.
-    const back = i >= front;
-    const k = back ? i - front : i;
-    const n = back ? CAST.length - front : front;
-    ch.root.position.set(back ? -0.6 : 0.45, 0, ((n - 1) / 2 - k) * ROW_GAP);
     try {
       dress(ch, pickOfCast(c));
     } catch (err) {
       console.error(err);
       say(`Line-up: ${c.name} could not be built: ${err.message}`, true);
     }
+    scene.add(ch.root);
+    // measured where it was made, at the origin, through the whole idle
     if (idle) {
       ch.play(idle, 0);
       ch.mixer.setTime((i * 1.37) % idle.duration);
+      ch.update(0);
+      faceCamera(ch); // chest to the camera, a little turned
+      ch.lineBox = boxThrough(ch, idle.duration, (i * 1.37) % idle.duration);
+    } else {
+      ch.update(0);
+      ch.lineBox = boxOf(ch);
     }
-    scene.add(ch.root);
     lineup.push(ch);
   });
-  // frame the rows: a three-quarter view from the front, pulled back just
-  // far enough for the width or the height, whichever needs more
-  const s = orbit.state;
-  target.set(-0.05, 0.86, 0);
-  s.yaw = Math.PI / 2 - 0.42;
-  s.pitch = 0.2;
-  const halfWide = ((front - 1) / 2) * ROW_GAP + 0.75;
-  const halfHigh = 1.2;
-  s.dist = Math.min(s.max, Math.max(halfWide / (tanHalf() * camera.aspect), halfHigh / tanHalf()) * 1.04);
+  placeLineup();
   ok();
+}
+
+// Stand the riders in their places and fit the camera to them. Done again
+// when the view changes size.
+function placeLineup() {
+  if (!lineup.length) return;
+  const plan = lineUp(lineup.map((ch) => ch.lineBox), camera.aspect, camera.fov);
+  lineup.forEach((ch, i) => ch.root.position.copy(plan.at[i]));
+  const s = orbit.state;
+  s.max = Math.max(16, plan.dist * 1.6);
+  s.yaw = plan.yaw;
+  s.pitch = plan.pitch;
+  s.dist = plan.dist;
+  target.copy(plan.target);
 }
 
 // ---------- controls ----------
@@ -550,8 +569,19 @@ function frame() {
     target.z += (hipPos.z - target.z) * 0.08;
   }
   for (const ch of lineup) ch.update(paused ? 0 : dt);
+  // In the line-up the light comes from over the viewer's shoulder, so the
+  // cast stays lit from whichever side it is looked at. (With the light
+  // fixed in the world, turning the view to the far side showed only the
+  // shadow tone.)
+  if (lined) {
+    const a = orbit.state.yaw - 0.6;
+    sunDir.set(Math.sin(a) * 0.73, 0.684, Math.cos(a) * 0.73).normalize();
+  }
+  if (look) look.base.uSun.value.copy(sunDir);
   sun.target.position.set(target.x, 0, target.z);
-  sun.position.copy(sun.target.position).addScaledVector(SUN, 9);
+  sun.position.copy(sun.target.position).addScaledVector(sunDir, 9);
+  // ink lines thin out as the view pulls back, so small figures are not filled in with ink
+  if (ink) ink.thin(3.6 / orbit.state.dist);
   orbit.update();
   camera.updateMatrixWorld();
   scene.updateMatrixWorld();
