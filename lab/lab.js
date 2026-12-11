@@ -1,18 +1,21 @@
-// Character lab. Own code: it reads the mirrored rider, pieces, board and
-// clips as files, puts them together the way STUDY.md describes, and draws
-// them with our own version of the game's look (look.js).
+// Character lab. Everything worn and drawn here is made by our own code
+// (kit.js, body.js, heads.js, extras.js, prints.js, look.js). The only
+// outside files are the kept skeleton and its motions in rig/.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/meshopt/meshopt_decoder.js';
-import { makeOrbit } from './orbit.js?v=6';
-import { Character, SLOTS } from './character.js?v=6';
-import { makeLook, makeInk, makeBackdrop, setEyes, aimEyes, SUN, EYE_STYLES_DONE } from './look.js?v=6';
-import { SHAPE_KEYS, SHAPE_LABELS, SHAPE_RANGE, SHAPE_PRESETS, shapeOf } from './shape.js?v=6';
-import { CAST as ALL_CAST } from './cast.js?v=6';
+import { makeOrbit } from './orbit.js?v=7';
+import { readRig } from './kit.js?v=7';
+import { KIT } from './parts.js?v=7';
+import { Character, SLOTS } from './character.js?v=7';
+import { makeLook, makeInk, makeBackdrop, makePrints, setEyes, SUN, EYE_STYLES } from './look.js?v=7';
+import { SHAPE_KEYS, SHAPE_LABELS, SHAPE_RANGE, SHAPE_PRESETS, shapeOf } from './shape.js?v=7';
+import { CAST } from './cast.js?v=7';
+import { makeOwnActions, restFromScene } from './actions.js?v=7';
 
-const ASSETS = '../cdn/shopifycloud/data_stories_website/assets/';
-const V = '?v=6';
+const V = '?v=7';
 const EYE_COLOURS = ['#a5ffa3', '#ffa3f5', '#a3f3ff', '#fff2a3', '#ffc5a3', '#ff5fb0', '#ffffff', '#ff6b5e'];
+const OFF_BOARD = new Set(['Stand Idle', 'Step Off', 'Stand Pivot', 'Jump on Board']);
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status');
@@ -20,7 +23,11 @@ const say = (t, bad) => {
   statusEl.textContent = t;
   statusEl.classList.toggle('bad', !!bad);
 };
+const ok = () => {
+  if (!statusEl.classList.contains('bad')) say('Ready');
+};
 const wrap = (i, n) => ((i % n) + n) % n;
+const indexOf = (list, name) => Math.max(0, list.findIndex((x) => x.name === name));
 
 // ---------- scene ----------
 const canvas = $('view');
@@ -30,9 +37,9 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#8fd2e0');
+scene.background = new THREE.Color('#9fd8e2');
 const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 120);
-const target = new THREE.Vector3(0, 0.8, 0);
+const target = new THREE.Vector3(0, 0.85, 0);
 const orbit = makeOrbit(camera, canvas, target);
 orbit.state.max = 16;
 
@@ -58,7 +65,7 @@ function shadowReach(r) {
 }
 shadowReach(2.5);
 
-let look = null; // drawn look, made once the textures are in
+let look = null;
 let ink = null;
 let drawn = true; // false: plain shading (also the fallback if a shader fails)
 const plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
@@ -77,7 +84,7 @@ renderer.debug.onShaderError = (gl, program, vs, fs) => {
 
 function setMode() {
   hemi.intensity = drawn ? 0 : 1.7;
-  backdrop.catcher.material.opacity = drawn ? 0.55 : 0.3;
+  backdrop.catcher.material.opacity = drawn ? 0.5 : 0.3;
 }
 
 function resize() {
@@ -90,144 +97,83 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 
-// ---------- loading ----------
-const loader = new GLTFLoader();
-loader.setMeshoptDecoder(MeshoptDecoder);
-const cache = new Map();
-const load = (url) => {
-  if (!cache.has(url)) cache.set(url, loader.loadAsync(url));
-  return cache.get(url);
-};
-const texture = (url, srgb) =>
-  new Promise((resolve, reject) => {
-    new THREE.TextureLoader().load(
-      url,
-      (t) => {
-        t.flipY = false; // glTF texture coordinates start at the top
-        t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-        t.generateMipmaps = true;
-        t.minFilter = THREE.LinearMipmapLinearFilter;
-        t.anisotropy = 4;
-        t.needsUpdate = true;
-        resolve(t);
-      },
-      undefined,
-      () => reject(new Error(`could not load ${url}`)),
-    );
-  });
-
-// ---------- catalogue ----------
-let W = null; // wearables.json (their pieces)
-let CAT = { head: [], top: [], bottom: [], feet: [], extra: [] };
-let DECKS = [];
-let EXTRA_SETS = [{ name: 'None', pieces: [] }];
+// ---------- state ----------
 let riderScene = null;
-let CAST = []; // cast members whose pieces are all present
-const clips = new Map();
-let baseNames = [];
+let rig = null;
+const clips = new Map(); // name -> clip
+const ownNotes = new Map(); // own action name -> note
+let main = null;
+let paused = false;
 
-const sel = {
-  head: [0, 0], top: [0, 0], bottom: [0, 0], feet: [0, 0], board: 0, extras: 0,
-  eyeStyle: -1, eyeColour: -1, castEyes: null, shape: shapeOf(),
-};
-
-const byName = (list, name) => Math.max(0, list.findIndex((x) => x.name === name));
-
-async function pieceOf(slot, pick) {
-  const item = CAT[slot][pick[0]];
-  const gltf = await load(item.own ? item.own + V : ASSETS + item.file);
-  const way = item.ways[pick[1]] || item.ways[0];
-  return { scene: gltf.scene, colours: way.colours, print: way.print ?? -1, clear: item.clear, eyes: item.eyes, screen: item.screen, name: item.name };
-}
-async function deckOf(i) {
-  const d = DECKS[i];
-  const gltf = await load(ASSETS + W.files.board);
-  return { scene: gltf.scene, colours: d.colours.map((h) => [h, 0]), graphics: d.graphics, clear: d.graphics[0].slice(2) };
-}
-async function extrasOf(i) {
-  const set = EXTRA_SETS[i] || EXTRA_SETS[0];
-  return Promise.all(
-    set.pieces.map(([name, wayName]) => {
-      const idx = byName(CAT.extra, name);
-      return pieceOf('extra', [idx, byName(CAT.extra[idx].ways, wayName)]);
-    }),
-  );
-}
-
-function eyesFor(piece, pick) {
-  if (!piece.eyes || !piece.screen) return null;
-  const e = { ...piece.eyes, ...(pick.castEyes || {}) };
-  if (pick.eyeStyle >= 0) e.style = EYE_STYLES_DONE[pick.eyeStyle];
-  if (pick.eyeColour >= 0) e.colour = EYE_COLOURS[pick.eyeColour];
-  return e;
-}
-function giveEyes(ch, pick) {
-  const head = ch.worn.head;
-  if (!head || !head.mesh.material.uniforms) return;
-  setEyes(head.mesh.material, head.piece.screen && head.piece.screen.shell, eyesFor(head.piece, pick), ch.blinkSeed);
-}
-
-// Put a whole selection on a character.
-async function dress(ch, pick) {
-  const [head, top, bottom, feet, board, extras] = await Promise.all([
-    pieceOf('head', pick.head), pieceOf('top', pick.top), pieceOf('bottom', pick.bottom), pieceOf('feet', pick.feet),
-    deckOf(pick.board), extrasOf(pick.extras),
-  ]);
-  ch.put('head', head);
-  ch.put('top', top);
-  ch.put('bottom', bottom);
-  ch.put('feet', feet);
-  ch.put('board', board);
-  ch.setExtras(extras);
-  ch.setShape(pick.shape);
-  giveEyes(ch, pick);
-  for (const m of ch.meshes()) m.castShadow = true;
-}
+// A selection: piece index and colourway index per slot.
+const sel = { head: [0, 0], top: [0, 0], bottom: [0, 0], feet: [0, 0], deck: 0, extras: new Map(), eyeStyle: -1, eyeColour: -1, shape: shapeOf() };
 
 function pickOfCast(c) {
   const at = (slot, pair) => {
-    const i = byName(CAT[slot], pair[0]);
-    return [i, pair[1] ? byName(CAT[slot][i].ways, pair[1]) : 0];
+    const i = indexOf(KIT[slot], pair[0]);
+    return [i, Math.max(0, Object.keys(KIT[slot][i].ways).indexOf(pair[1]))];
   };
   return {
     head: at('head', c.head), top: at('top', c.top), bottom: at('bottom', c.bottom), feet: at('feet', c.feet),
-    board: byName(DECKS, c.deck), extras: c.extras ? byName(EXTRA_SETS, c.extras) : 0,
-    eyeStyle: -1, eyeColour: -1, castEyes: c.eyes || null,
+    deck: indexOf(KIT.deck, c.deck),
+    extras: new Map((c.extras || []).map(([name, way]) => [name, way])),
+    eyeStyle: -1, eyeColour: -1,
     shape: shapeOf(typeof c.shape === 'string' ? SHAPE_PRESETS[c.shape] : c.shape),
   };
 }
+const pieceOf = (slot, pick) => KIT[slot][pick[slot][0]];
+const wayOf = (slot, pick) => Object.keys(pieceOf(slot, pick).ways)[pick[slot][1]];
+const extrasOf = (pick) => KIT.extra.filter((p) => pick.extras.has(p.name)).map((p) => [p, pick.extras.get(p.name)]);
 
-// ---------- the main rider ----------
-let main = null;
-let token = 0;
+function giveEyes(ch, pick) {
+  const head = ch.worn.head;
+  if (!head || !head.mesh.material.uniforms) return;
+  const own = head.piece.eyes;
+  if (!own) return setEyes(head.mesh.material, null, 0);
+  const eyes = { ...own };
+  if (pick.eyeStyle >= 0) eyes.style = EYE_STYLES[pick.eyeStyle];
+  if (pick.eyeColour >= 0) eyes.colour = EYE_COLOURS[pick.eyeColour];
+  setEyes(head.mesh.material, eyes, ch.blinkSeed);
+}
 
-async function redress() {
+// Put a whole selection on a character.
+function dress(ch, pick) {
+  for (const slot of SLOTS) ch.put(slot, pieceOf(slot, pick), wayOf(slot, pick));
+  const deck = KIT.deck[pick.deck];
+  ch.put('deck', deck, deck.name);
+  ch.setExtras(extrasOf(pick));
+  ch.setShape(pick.shape);
+  giveEyes(ch, pick);
+}
+
+function redress() {
   if (!main) return;
-  const tok = ++token;
   try {
-    await dress(main, sel);
-    if (tok === token && !statusEl.classList.contains('bad')) say('Ready');
+    dress(main, sel);
+    ok();
   } catch (err) {
     console.error(err);
-    say(`Could not load a piece: ${err.message}`, true);
+    say(`Could not build a piece: ${err.message}`, true);
   }
   labels();
 }
 
-async function wear(slot) {
+function wear(slot) {
   if (!main) return;
   try {
-    if (slot === 'board') main.put('board', await deckOf(sel.board));
-    else if (slot === 'extras') main.setExtras(await extrasOf(sel.extras));
+    if (slot === 'deck') main.put('deck', KIT.deck[sel.deck], KIT.deck[sel.deck].name);
+    else if (slot === 'extras') main.setExtras(extrasOf(sel));
     else {
-      main.put(slot, await pieceOf(slot, sel[slot]));
-      if (slot === 'head') giveEyes(main, sel);
+      main.put(slot, pieceOf(slot, sel), wayOf(slot, sel));
+      if (slot === 'head') {
+        main.setExtras(extrasOf(sel)); // headphones are fitted to the head
+        giveEyes(main, sel);
+      }
     }
-    for (const m of main.meshes()) m.castShadow = true;
-    if (!statusEl.classList.contains('bad')) say('Ready');
+    ok();
   } catch (err) {
     console.error(err);
-    say(`Could not load the ${slot}: ${err.message}`, true);
+    say(`Could not build the ${slot}: ${err.message}`, true);
   }
   labels();
 }
@@ -241,43 +187,41 @@ function playClip() {
   const clip = currentClip();
   if (!clip || !main) return;
   main.play(clip);
+  const base = $('clip').value;
+  const note = ownNotes.get(base) || (OFF_BOARD.has(base) ? 'An off-board motion: the rider stands on the ground and the board is beside them.' : '');
   $('clipinfo').textContent = `${clip.duration.toFixed(2)} s, ${clip.tracks.length} tracks`;
+  $('clipnote').textContent = note;
 }
 
 // ---------- line-up ----------
 let lineup = [];
-let lineToken = 0;
-const SPACING = 0.95;
+const SPACING = 1.0;
 
-async function showLineup(on) {
-  const tok = ++lineToken;
+function showLineup(on) {
   for (const ch of lineup) ch.dispose();
   lineup = [];
   main.root.visible = !on;
   $('lineup').textContent = on ? 'Back to one rider' : 'Line-up of the whole cast';
   $('lineup').setAttribute('aria-pressed', on ? 'true' : 'false');
   shadowReach(on ? 6 : 2.5);
+  const s = orbit.state;
   if (!on) {
-    orbit.state.dist = Math.min(orbit.state.dist, 5);
-    target.set(0, 0.8, 0);
+    s.dist = Math.min(s.dist, 5);
+    target.set(0, 0.85, 0);
     return;
   }
-  say('Building the line-up');
-  const idle = clips.get('Stand Idle') || currentClip();
+  const idle = clips.get('Ride Idle') || currentClip();
   const mid = (CAST.length - 1) / 2;
-  for (let i = 0; i < CAST.length; i++) {
-    const ch = new Character(riderScene, materialFor, W.step);
-    // Riders face +X when standing, so the row runs along Z.
+  CAST.forEach((c, i) => {
+    const ch = new Character(riderScene, rig, materialFor);
+    // On the board the riders stand across it and look along +X and +Z,
+    // so the row runs along Z and is seen from +X.
     ch.root.position.set(0, 0, (mid - i) * SPACING);
     try {
-      await dress(ch, pickOfCast(CAST[i]));
+      dress(ch, pickOfCast(c));
     } catch (err) {
       console.error(err);
-      say(`Line-up: ${CAST[i].name} could not be built: ${err.message}`, true);
-    }
-    if (tok !== lineToken) {
-      ch.dispose();
-      return;
+      say(`Line-up: ${c.name} could not be built: ${err.message}`, true);
     }
     if (idle) {
       ch.play(idle, 0);
@@ -285,112 +229,111 @@ async function showLineup(on) {
     }
     scene.add(ch.root);
     lineup.push(ch);
-  }
+  });
   target.set(0, 0.85, 0);
-  const s = orbit.state;
   s.yaw = Math.PI / 2;
   s.pitch = 0.1;
-  // Far enough back to fit the row across the view.
   const half = (CAST.length * SPACING) / 2 + 0.4;
   s.dist = Math.min(s.max, Math.max(4, half / (Math.tan((camera.fov * Math.PI) / 360) * camera.aspect)));
-  if (!statusEl.classList.contains('bad')) say('Ready');
+  ok();
 }
 
 // ---------- controls ----------
 function labels() {
   for (const slot of SLOTS) {
-    const item = CAT[slot][sel[slot][0]];
-    if (!item) continue;
+    const item = pieceOf(slot, sel);
+    const ways = Object.keys(item.ways);
     $(`${slot}-name`).textContent = item.name;
-    const wayEl = $(`${slot}-way`);
-    if (wayEl) {
-      const many = item.ways.length > 1;
-      wayEl.textContent = many ? item.ways[sel[slot][1]].name : 'One colour';
-      $(`${slot}-way-prev`).disabled = !many;
-      $(`${slot}-way-next`).disabled = !many;
-    }
+    $(`${slot}-way`).textContent = ways[sel[slot][1]];
+    $(`${slot}-way-prev`).disabled = ways.length < 2;
+    $(`${slot}-way-next`).disabled = ways.length < 2;
   }
-  if (DECKS[sel.board]) $('board-name').textContent = DECKS[sel.board].name;
-  $('extras-name').textContent = EXTRA_SETS[sel.extras].name;
-  $('eye-style').textContent = sel.eyeStyle < 0 ? "Head's own" : EYE_STYLES_DONE[sel.eyeStyle];
+  $('deck-name').textContent = KIT.deck[sel.deck].name;
+  const hasScreen = !!pieceOf('head', sel).eyes;
+  $('eye-style').textContent = !hasScreen ? 'Drawn face' : sel.eyeStyle < 0 ? `Head's own (${pieceOf('head', sel).eyes.style})` : EYE_STYLES[sel.eyeStyle];
   $('eye-colour').textContent = sel.eyeColour < 0 ? "Head's own" : EYE_COLOURS[sel.eyeColour];
   $('eye-colour').style.borderColor = sel.eyeColour < 0 ? '' : EYE_COLOURS[sel.eyeColour];
+  for (const b of document.querySelectorAll('#extras button')) b.setAttribute('aria-pressed', sel.extras.has(b.dataset.name) ? 'true' : 'false');
   for (const k of SHAPE_KEYS) {
     $(`shape-${k}`).value = sel.shape[k];
     $(`shape-${k}-val`).textContent = Number(sel.shape[k]).toFixed(2);
   }
-  let tris = 0;
-  if (main) {
-    for (const m of main.meshes()) {
-      const g = m.geometry;
-      tris += (g.index ? g.index.count : g.getAttribute('position').count) / 3;
-    }
-  }
-  $('tris').textContent = `${Math.round(tris).toLocaleString('en')} triangles`;
+  $('tris').textContent = `${(main ? main.triangles() : 0).toLocaleString('en')} triangles`;
 }
 
 function applyCast(i) {
   const c = CAST[i];
   Object.assign(sel, pickOfCast(c));
   $('shape-preset').value = typeof c.shape === 'string' ? c.shape : '';
-  $('castnote').textContent = c.ours.length ? `${c.name}: ours are the ${c.ours.join(', ')}. The rest are Shopify's pieces.` : `${c.name}: every piece is Shopify's, as in the screenshot.`;
+  $('castnote').textContent = c.note ? `${c.name}: ${c.note}` : c.name;
   for (const b of document.querySelectorAll('#cast button')) b.setAttribute('aria-pressed', b.dataset.i === String(i) ? 'true' : 'false');
-  if (i === 0) {
-    const s = orbit.state;
-    s.yaw = 1.7;
-    s.pitch = 0.1;
-    s.dist = 3.9;
-    if (clips.has('Stand Idle')) {
-      $('clip').value = 'Stand Idle';
-      playClip();
-    }
-  }
   redress();
 }
 
 function hookUp() {
   for (const slot of SLOTS) {
     const step = (d) => {
-      sel[slot] = [wrap(sel[slot][0] + d, CAT[slot].length), 0];
-      if (slot === 'head') sel.castEyes = null;
+      sel[slot] = [wrap(sel[slot][0] + d, KIT[slot].length), 0];
       wear(slot);
     };
     $(`${slot}-prev`).addEventListener('click', () => step(-1));
     $(`${slot}-next`).addEventListener('click', () => step(1));
-    if ($(`${slot}-way`)) {
-      const way = (d) => {
-        const item = CAT[slot][sel[slot][0]];
-        sel[slot][1] = wrap(sel[slot][1] + d, item.ways.length);
-        wear(slot);
-      };
-      $(`${slot}-way-prev`).addEventListener('click', () => way(-1));
-      $(`${slot}-way-next`).addEventListener('click', () => way(1));
-    }
+    const way = (d) => {
+      sel[slot][1] = wrap(sel[slot][1] + d, Object.keys(pieceOf(slot, sel).ways).length);
+      wear(slot);
+    };
+    $(`${slot}-way-prev`).addEventListener('click', () => way(-1));
+    $(`${slot}-way-next`).addEventListener('click', () => way(1));
   }
   // lowest is -1 for the eye rows, where -1 means "the head's own".
   const cycle = (key, n, d, lowest) => {
     sel[key] = wrap(sel[key] - lowest + d, n - lowest) + lowest;
   };
-  $('board-prev').addEventListener('click', () => { cycle('board', DECKS.length, -1, 0); wear('board'); });
-  $('board-next').addEventListener('click', () => { cycle('board', DECKS.length, 1, 0); wear('board'); });
-  $('extras-prev').addEventListener('click', () => { cycle('extras', EXTRA_SETS.length, -1, 0); wear('extras'); });
-  $('extras-next').addEventListener('click', () => { cycle('extras', EXTRA_SETS.length, 1, 0); wear('extras'); });
+  $('deck-prev').addEventListener('click', () => { cycle('deck', KIT.deck.length, -1, 0); wear('deck'); });
+  $('deck-next').addEventListener('click', () => { cycle('deck', KIT.deck.length, 1, 0); wear('deck'); });
   const eyes = () => {
     if (main) giveEyes(main, sel);
     labels();
   };
-  $('eye-style-prev').addEventListener('click', () => { cycle('eyeStyle', EYE_STYLES_DONE.length, -1, -1); eyes(); });
-  $('eye-style-next').addEventListener('click', () => { cycle('eyeStyle', EYE_STYLES_DONE.length, 1, -1); eyes(); });
+  $('eye-style-prev').addEventListener('click', () => { cycle('eyeStyle', EYE_STYLES.length, -1, -1); eyes(); });
+  $('eye-style-next').addEventListener('click', () => { cycle('eyeStyle', EYE_STYLES.length, 1, -1); eyes(); });
   $('eye-colour-prev').addEventListener('click', () => { cycle('eyeColour', EYE_COLOURS.length, -1, -1); eyes(); });
   $('eye-colour-next').addEventListener('click', () => { cycle('eyeColour', EYE_COLOURS.length, 1, -1); eyes(); });
+  $('blink').addEventListener('click', () => {
+    if (look) look.base.uBlinkAt.value = look.base.uTime.value;
+  });
+
+  // Add-ons: tap to wear, tap again to take off; a worn one steps through its colours first.
+  const ex = $('extras');
+  for (const p of KIT.extra) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = p.name;
+    b.dataset.name = p.name;
+    b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', () => {
+      const ways = Object.keys(p.ways);
+      if (!sel.extras.has(p.name)) sel.extras.set(p.name, ways[0]);
+      else {
+        const next = ways.indexOf(sel.extras.get(p.name)) + 1;
+        if (next >= ways.length) sel.extras.delete(p.name);
+        else sel.extras.set(p.name, ways[next]);
+      }
+      wear('extras');
+    });
+    ex.appendChild(b);
+  }
 
   $('random').addEventListener('click', () => {
     for (const slot of SLOTS) {
-      const i = Math.floor(Math.random() * CAT[slot].length);
-      sel[slot] = [i, Math.floor(Math.random() * CAT[slot][i].ways.length)];
+      const i = Math.floor(Math.random() * KIT[slot].length);
+      sel[slot] = [i, Math.floor(Math.random() * Object.keys(KIT[slot][i].ways).length)];
     }
-    sel.board = Math.floor(Math.random() * DECKS.length);
-    sel.castEyes = null;
+    sel.deck = Math.floor(Math.random() * KIT.deck.length);
+    sel.extras = new Map();
+    for (const p of KIT.extra) if (Math.random() < 0.3) sel.extras.set(p.name, Object.keys(p.ways)[Math.floor(Math.random() * Object.keys(p.ways).length)]);
+    sel.eyeStyle = -1;
+    sel.eyeColour = -1;
     redress();
   });
 
@@ -415,7 +358,6 @@ function hookUp() {
     o.textContent = name || 'Custom';
     presetEl.appendChild(o);
   }
-  presetEl.value = 'Standard';
   presetEl.addEventListener('change', () => {
     if (!presetEl.value) return;
     sel.shape = shapeOf(SHAPE_PRESETS[presetEl.value]);
@@ -454,18 +396,21 @@ function hookUp() {
     drawn = $('drawn').checked && !!look;
     setMode();
     redress();
-    if ($('lineup').getAttribute('aria-pressed') === 'true') showLineup(true);
+    if (lineup.length) showLineup(true);
   });
   $('inklines').addEventListener('change', () => {
     if (ink) ink.post.uniforms.uInk.value = $('inklines').checked ? 1 : 0;
   });
   $('bands').addEventListener('change', () => {
-    if (look) look.base.uFlat.value = $('bands').checked ? 1 : 0;
+    if (look) look.base.uBand.value = $('bands').checked ? 1 : 0;
   });
 
   // Motion
   $('clip').addEventListener('change', playClip);
   $('switch').addEventListener('change', playClip);
+  $('jump').addEventListener('change', () => {
+    if (main) main.airOn = $('jump').checked;
+  });
   const move = (d) => {
     const el = $('clip');
     el.selectedIndex = wrap(el.selectedIndex + d, el.options.length);
@@ -482,8 +427,28 @@ function hookUp() {
   });
 }
 
+function fillClips(ownNames) {
+  const el = $('clip');
+  el.textContent = '';
+  const group = (label, names) => {
+    const g = document.createElement('optgroup');
+    g.label = label;
+    for (const name of names) {
+      const o = document.createElement('option');
+      o.value = name;
+      o.textContent = OFF_BOARD.has(name) ? `${name} (off the board)` : name;
+      g.appendChild(o);
+    }
+    el.appendChild(g);
+  };
+  const base = [...clips.keys()].filter((n) => !n.includes('__') && !ownNames.includes(n));
+  group('Own actions', ownNames);
+  group('Skeleton motions', base);
+  el.value = 'Ride Idle';
+  $('clipcount').textContent = `${ownNames.length} own action, ${base.length} skeleton motions (${clips.size - ownNames.length} clips with their mirrored twins)`;
+}
+
 // ---------- run ----------
-let paused = false;
 const clock = new THREE.Clock();
 const hipPos = new THREE.Vector3();
 let time = 0;
@@ -507,9 +472,7 @@ function frame() {
   scene.updateMatrixWorld();
   if (drawn && look) {
     look.base.uTime.value = time;
-    if (main && !lined && main.worn.head) aimEyes(main.worn.head.mesh, camera);
-    for (const ch of lineup) if (ch.worn.head) aimEyes(ch.worn.head.mesh, camera);
-    ink.render(scene, camera, [backdrop.group], time);
+    ink.render(scene, camera, [backdrop.group]);
   } else {
     renderer.setRenderTarget(null);
     renderer.render(scene, camera);
@@ -520,72 +483,48 @@ async function start() {
   resize();
   setMode();
   try {
-    say('Loading the tables');
-    const res = await fetch(`wearables.json${V}`);
-    if (!res.ok) throw new Error(`wearables.json answered ${res.status}`);
-    W = await res.json();
-    CAT = { head: [...W.slots.head], top: [...W.slots.top], bottom: [...W.slots.bottom], feet: [...W.slots.feet], extra: [] };
-    DECKS = [...W.decks];
-    try {
-      const own = await (await fetch(`own/own.json${V}`)).json();
-      for (const slot of Object.keys(CAT)) CAT[slot].push(...(own.slots[slot] || []));
-      const clear = W.decks[0].graphics[0];
-      for (const d of own.decks || []) DECKS.push({ ...d, graphics: W.decks[0].graphics.map(() => clear) });
-      EXTRA_SETS = [{ name: 'None', pieces: [] }, ...(own.extraSets || [])];
-    } catch (err) {
-      console.warn('own pieces not loaded', err);
-    }
+    say('Drawing the prints');
+    const prints = makePrints();
+    look = makeLook(prints);
+    ink = makeInk(renderer);
+    ink.setSize();
+    if (!prints) say('Prints could not be drawn on this device, so pieces show without them.', true);
 
-    const has = (list, name) => list.some((x) => x.name === name);
-    CAST = ALL_CAST.filter(
-      (c) => SLOTS.every((slot) => has(CAT[slot], c[slot][0])) && has(DECKS, c.deck) && (!c.extras || has(EXTRA_SETS, c.extras)),
-    );
-
-    say('Loading the textures');
-    try {
-      const [logos, scratch] = await Promise.all([
-        texture(`${ASSETS}Logos_and_Patterns-D1_CXiN2.webp`, true),
-        texture(`${ASSETS}Skratchmask_1k-Db_434sm.webp`, false),
-      ]);
-      look = makeLook({ logos, scratch });
-      ink = makeInk(renderer);
-      ink.setSize();
-    } catch (err) {
-      console.error(err);
-      drawn = false;
-      $('drawn').checked = false;
-      $('drawn').disabled = true;
-      setMode();
-      say(`Prints could not load, so plain shading is shown: ${err.message}`, true);
-    }
-
-    say('Loading the rider');
-    const rider = await load(ASSETS + W.files.rider);
+    say('Loading the skeleton');
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    const rider = await loader.loadAsync(`rig/rider.glb${V}`);
     riderScene = rider.scene;
-    main = new Character(riderScene, materialFor, W.step);
+    rig = readRig(riderScene);
+    main = new Character(riderScene, rig, materialFor);
     scene.add(main.root);
 
     hookUp();
-    Object.assign(sel, pickOfCast(CAST[0]));
-    labels();
-
-    say('Loading the clips');
-    const pack = await load(ASSETS + W.files.clips);
-    for (const clip of pack.animations) clips.set(clip.name, clip);
-    baseNames = [...clips.keys()].filter((n) => !n.includes('__'));
-    const el = $('clip');
-    el.textContent = '';
-    for (const name of baseNames) {
-      const opt = document.createElement('option');
-      opt.value = name;
-      opt.textContent = name;
-      el.appendChild(opt);
-    }
-    $('clipcount').textContent = `${baseNames.length} moves, ${clips.size} clips with twins`;
-
-    say('Loading the pieces');
-    applyCast(0); // Screenshot outfit, Stand Idle, screenshot camera
+    applyCast(0); // the hero
+    const s = orbit.state;
+    s.yaw = 1.05;
+    s.pitch = 0.08;
+    s.dist = 3.6;
     frame();
+
+    say('Loading the motions');
+    const pack = await loader.loadAsync(`rig/clips.glb${V}`);
+    for (const clip of pack.animations) clips.set(clip.name, clip);
+    let ownNames = [];
+    try {
+      const own = makeOwnActions(restFromScene(riderScene));
+      for (const a of own) {
+        clips.set(a.name, a.clip);
+        ownNotes.set(a.name, 'Made in our own code, not from the motion file. The board is parked on the ground beside the rider.');
+      }
+      ownNames = own.map((a) => a.name);
+    } catch (err) {
+      console.error(err);
+      say(`Own actions could not be made: ${err.message}`, true);
+    }
+    fillClips(ownNames);
+    playClip();
+    ok();
   } catch (err) {
     console.error(err);
     say(`Stopped: ${err.message}`, true);

@@ -1,114 +1,55 @@
-// The drawn look: flat band shading, prints, visor eyes and ink lines.
-// Own GLSL for WebGL. The rules and numbers are the ones read out of the
-// game's scripts (see STUDY.md, "How the look is made"); none of its
-// shader code is used.
+// The drawn look: flat colour with one hard shadow band, prints from our
+// own sheet, glowing eyes on the visor screens, and ink lines.
+// Own GLSL for WebGL and own numbers throughout.
 import * as THREE from 'three';
+import { drawSheet, SHEET } from './prints.js?v=7';
 
-export const EYE_STYLES = ['dot', 'ring', 'line', 'sleepy', 'happy', 'sad', 'angry', 'shard', 'wink', 'cross', 'heart', 'star', 'hypno', 'bars', 'laugh'];
-export const EYE_STYLES_DONE = ['dot', 'ring', 'line', 'sleepy', 'happy', 'sad', 'angry', 'shard', 'wink', 'cross', 'bars'];
-export const BLINK_EVERY = 3.5;
-export const BLINK_TAKES = 0.16;
+export const EYE_STYLES = ['off', 'dot', 'bar', 'slit', 'square', 'tall', 'ring', 'happy', 'sleepy', 'cross'];
+export const BLINK_EVERY = 3.5; // seconds between blinks
+export const BLINK_TAKES = 0.24; // seconds a blink lasts
 
-// Their sun: 24 degrees up. Its compass direction is turned here so it
-// lights the front of a rider who faces +X, as in the screenshot.
-export const SUN = new THREE.Vector3(Math.cos(0.419) * Math.cos(0.5), Math.sin(0.419), Math.cos(0.419) * Math.sin(0.5)).normalize();
-const SHADE = new THREE.Color('#9ba8d8');
+// Our sun: 38 degrees up, from the rider's front left.
+export const SUN = new THREE.Vector3(0.55, 0.78, 0.62).normalize();
+const SHADE = new THREE.Color('#a4a6da');
 
-// ---------- eyes: where they sit on the visor ----------
-function bandAt(band, lon) {
-  const last = band.bottom.length - 1;
-  const a = Math.max(0, Math.min(last, ((lon - band.lon[0]) / (band.lon[1] - band.lon[0])) * last));
-  const i = Math.min(last - 1, Math.floor(a));
-  const f = a - i;
-  return [band.bottom[i] + f * (band.bottom[i + 1] - band.bottom[i]), band.top[i] + f * (band.top[i + 1] - band.top[i])];
-}
-
-// shell: { centre, axes, band } in the piece's rest space.
-// eyes: { spacing, height, size, depth, tilt }.
-// Returns matrices that take a rest-space point to the unit sphere of the
-// shell, and a unit-sphere point to each eye's flat frame (metres).
-export function eyeFrames(shell, eyes) {
-  const depth = eyes.depth || 0;
-  const ax = new THREE.Vector3(...shell.axes).subScalar(depth).max(new THREE.Vector3(0.01, 0.01, 0.01));
-  const c = new THREE.Vector3(...shell.centre);
-  const toShell = new THREE.Matrix4().makeScale(1 / ax.x, 1 / ax.y, 1 / ax.z).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z));
-  const band = shell.band;
-  const at = (lon, out = new THREE.Vector3()) => {
-    const [lo, hi] = bandAt(band, lon);
-    const lat = lo + eyes.height * (hi - lo);
-    return out.set(Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon));
-  };
-  const span = band.lon[1] - band.lon[0];
-  const STEPS = 512;
-  const frame = (side) => {
-    const step = (side * span) / STEPS;
-    let lon = (band.lon[0] + band.lon[1]) / 2;
-    let left = eyes.spacing / 2;
-    const prev = at(lon).multiply(ax);
-    const next = new THREE.Vector3();
-    for (let i = 0; i < 2 * STEPS && left > 0; i++) {
-      const d = prev.distanceTo(at(lon + step, next).multiply(ax));
-      if (d >= left) {
-        lon += (step * left) / d;
-        break;
-      }
-      left -= d;
-      lon += step;
-      prev.copy(next);
-    }
-    const dir = at(lon);
-    const point = dir.clone().multiply(ax);
-    const normal = dir.clone().divide(ax).normalize();
-    const pitch = (2 * span) / (band.bottom.length - 1);
-    const along = eyes.tilt
-      ? at(lon + pitch).multiply(ax).sub(at(lon - pitch).multiply(ax))
-      : new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), normal);
-    const x = along.addScaledVector(normal, -along.dot(normal)).normalize();
-    const sx = x.clone().multiplyScalar(side);
-    const y = new THREE.Vector3().crossVectors(normal, x);
-    const row = (v) => [v.x * ax.x, v.y * ax.y, v.z * ax.z, -v.dot(point)];
-    return new THREE.Matrix4().set(...row(sx), ...row(y), ...row(normal), 0, 0, 0, 1);
-  };
-  const box = shell.box ? shell.box[1] : 1;
-  return { toShell, left: frame(1), right: frame(-1), size: Math.max(Math.min(eyes.size, box * 0.45), 5e-4) };
-}
-
-const _m = new THREE.Matrix4();
-const _v = new THREE.Vector3();
-
-// Camera position in the head's rest space, then in shell space.
-export function cameraInShell(mesh, camera, toShell, out) {
-  _m.copy(mesh.matrixWorld);
-  if (mesh.isSkinnedMesh) {
-    const i = Math.max(0, mesh.skeleton.bones.findIndex((b) => b.name === 'Head'));
-    _m.multiply(mesh.bindMatrixInverse).multiply(mesh.skeleton.bones[i].matrixWorld).multiply(mesh.skeleton.boneInverses[i]).multiply(mesh.bindMatrix);
+// The print sheet as a texture. Returns null where there is no canvas.
+export function makePrints() {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = SHEET;
+    canvas.height = SHEET;
+    drawSheet(canvas.getContext('2d'));
+    const t = new THREE.CanvasTexture(canvas);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.generateMipmaps = false;
+    t.minFilter = THREE.LinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
+    return t;
+  } catch (err) {
+    console.error('prints', err);
+    return null;
   }
-  _v.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(_m.invert()).applyMatrix4(toShell);
-  return out.copy(_v);
 }
 
 // ---------- the wear material ----------
 const VERT = /* glsl */ `
 attribute vec3 color;
-attribute vec3 inkId;
 attribute float screen;
 attribute vec2 uvPrint;
-attribute vec2 uvScratch;
-uniform mat4 uToShell;
+attribute vec2 uvFace;
 varying vec3 vColor;
 varying vec3 vNormalV;
 varying vec2 vPrint;
-varying vec2 vScratch;
+varying vec2 vFace;
 varying float vScreen;
-varying vec3 vShell;
 #include <common>
 #include <skinning_pars_vertex>
 void main() {
   vColor = color;
   vPrint = uvPrint;
-  vScratch = uvScratch;
+  vFace = uvFace;
   vScreen = screen;
-  vShell = (uToShell * vec4(position, 1.0)).xyz;
   #include <beginnormal_vertex>
   #include <skinbase_vertex>
   #include <skinnormal_vertex>
@@ -121,145 +62,103 @@ void main() {
 `;
 
 const FRAG = /* glsl */ `
-uniform sampler2D uLogos;
-uniform sampler2D uScratch;
+uniform sampler2D uPrints;
+uniform float uHasPrints;
 uniform vec3 uSun;
 uniform vec3 uShade;
-uniform float uFlat;
+uniform float uBand;
+uniform float uTime;
+uniform float uBlinkAt;
 uniform float uEyeOn;
-uniform mat4 uEyeL;
-uniform mat4 uEyeR;
-uniform vec3 uCam;
 uniform vec3 uEyeColour;
 uniform float uEyeStyle;
 uniform float uEyeSize;
-uniform float uEyeGlow;
-uniform float uTime;
+uniform float uEyeGap;
 uniform float uSeed;
 varying vec3 vColor;
 varying vec3 vNormalV;
 varying vec2 vPrint;
-varying vec2 vScratch;
+varying vec2 vFace;
 varying float vScreen;
-varying vec3 vShell;
 
-float sdBox(vec2 p, vec2 b) {
-  vec2 d = abs(p) - b;
-  return length(max(d, vec2(0.0))) + min(max(d.x, d.y), 0.0);
+float roundBox(vec2 p, vec2 half, float r) {
+  vec2 q = abs(p) - half + vec2(r);
+  return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
 }
-float sdArc(vec2 p, float aperture, float ra, float rb) {
-  vec2 sc = vec2(sin(aperture), cos(aperture));
-  p.x = abs(p.x);
-  float d = (sc.y * p.x > sc.x * p.y) ? length(p - sc * ra) : abs(length(p) - ra);
-  return d - rb;
-}
-float sdEdge(vec2 p, vec2 a, vec2 b) {
-  vec2 e = b - a;
-  vec2 w = p - a;
-  return -(e.x * w.y - e.y * w.x) / length(e);
-}
-vec2 turn(vec2 p, float a) {
-  float c = cos(a);
-  float s = sin(a);
-  return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
-}
-float eyeShape(vec2 b, float d, float side) {
-  float circle = length(b) - d;
-  float arc = sdArc(vec2(b.x, b.y + d * 0.3), 1.75, d * 0.75, d * 0.22);
-  float s = uEyeStyle;
-  if (s < 0.5) return circle;
-  if (s < 1.5) return abs(length(b) - d * 0.7) - d * 0.3;
-  if (s < 2.5) return sdBox(b, vec2(d * 1.2, d * 0.2)) - d * 0.1;
-  if (s < 3.5) return max(circle, b.y - d * 0.1);
-  if (s < 4.5) return arc;
-  if (s < 5.5) return sdArc(vec2(b.x, -b.y + d * 0.3), 1.75, d * 0.75, d * 0.22);
-  if (s < 6.5) {
-    vec2 p0 = vec2(-1.1, -0.5) * d;
-    vec2 p1 = vec2(1.1, -0.1) * d;
-    vec2 p2 = vec2(1.1, 0.6) * d;
-    return max(sdEdge(b, p0, p1), max(sdEdge(b, p1, p2), sdEdge(b, p2, p0)));
+// distance to one eye's outline; p is measured from the eye's middle,
+// with x pointing away from the nose. s is the eye size.
+float eyeShape(vec2 p, float s) {
+  float k = uEyeStyle;
+  float circle = length(p) - s;
+  if (k < 1.5) return circle;
+  if (k < 2.5) return roundBox(p, vec2(s * 1.5, s * 0.42), s * 0.4);
+  if (k < 3.5) {
+    float c = cos(0.42);
+    float n = sin(0.42);
+    vec2 q = vec2(c * p.x - n * p.y, n * p.x + c * p.y);
+    return roundBox(q, vec2(s * 1.55, s * 0.3), s * 0.12);
   }
-  if (s < 7.5) {
-    vec2 q0 = vec2(-1.0, -0.35) * d;
-    vec2 q1 = vec2(0.25, -1.0) * d;
-    vec2 q2 = vec2(1.0, 0.35) * d;
-    vec2 q3 = vec2(-0.25, 1.0) * d;
-    return max(max(sdEdge(b, q0, q1), sdEdge(b, q1, q2)), max(sdEdge(b, q2, q3), sdEdge(b, q3, q0)));
-  }
-  if (s < 8.5) return side > 0.0 ? arc : circle;
-  if (s < 9.5) {
-    vec2 e = vec2(d * 1.3, d * 0.2);
-    return min(sdBox(turn(b, 0.7853982), e), sdBox(turn(b, -0.7853982), e));
-  }
-  if (s > 12.5 && s < 13.5) return sdBox(b, vec2(d * 0.475, d * 0.85)) - d * 0.15;
-  return circle;
+  if (k < 4.5) return roundBox(p, vec2(s * 0.9, s * 0.9), s * 0.22);
+  if (k < 5.5) return roundBox(p, vec2(s * 0.5, s * 1.25), s * 0.45);
+  if (k < 6.5) return abs(length(p) - s * 0.78) - s * 0.26;
+  if (k < 7.5) return max(abs(length(p + vec2(0.0, s * 0.45)) - s * 0.95) - s * 0.24, -(p.y + s * 0.2));
+  if (k < 8.5) return max(circle, p.y - s * 0.12);
+  float a = roundBox(vec2(p.x + p.y, p.x - p.y) * 0.7071, vec2(s * 1.2, s * 0.26), s * 0.1);
+  float b = roundBox(vec2(p.x - p.y, p.x + p.y) * 0.7071, vec2(s * 1.2, s * 0.26), s * 0.1);
+  return min(a, b);
 }
 
 void main() {
   vec3 base = vColor;
-  vec4 logo = texture2D(uLogos, vPrint);
-  base = mix(base, logo.rgb, logo.a);
-  base *= texture2D(uScratch, vScratch).r;
+  // how far shut the eyes are: 0 open, 1 shut
+  float t = mod(uTime + uSeed * ${BLINK_EVERY.toFixed(2)}, ${BLINK_EVERY.toFixed(2)}) / ${BLINK_TAKES.toFixed(2)};
+  float u = (uTime - uBlinkAt) / ${BLINK_TAKES.toFixed(2)};
+  float shut = max(1.0 - abs(clamp(t, 0.0, 1.0) * 2.0 - 1.0), 1.0 - abs(clamp(u, 0.0, 1.0) * 2.0 - 1.0));
 
-  float onScreen = step(0.5, vScreen) * uEyeOn;
+  if (uHasPrints > 0.5 && vPrint.x >= 0.0) {
+    vec2 at = vPrint;
+    // a drawn face has its shut-eyed twin one cell to the right
+    if (vScreen > 1.5 && shut > 0.5) at.x += 0.25;
+    vec4 print = texture2D(uPrints, at);
+    base = mix(base, print.rgb, print.a);
+  }
+
   vec3 glow = vec3(0.0);
-  if (onScreen > 0.5) {
-    base = vec3(0.0);
-    // View ray against the shell (a unit sphere in shell space).
-    vec3 ray = vShell - uCam;
-    float a = dot(ray, ray);
-    float o = dot(uCam, ray);
-    float c = o * o - a * (dot(uCam, uCam) - 1.0);
-    float l = (-o - sqrt(max(c, 0.0))) / a;
-    vec3 hit = uCam + ray * l;
-    vec3 eL = (uEyeL * vec4(hit, 1.0)).xyz;
-    vec3 eR = (uEyeR * vec4(hit, 1.0)).xyz;
-    float pick = step(length(eL), length(eR));
-    vec3 eye = mix(eR, eL, pick);
-    float side = pick * 2.0 - 1.0;
-    float d = uEyeSize;
-    float close = step(abs(eye.z), d * 2.0) * step(0.0, c) * step(1.0, l);
-    // Blink: every BLINK_EVERY seconds the eye is squashed for a moment.
-    float t = mod(uTime + uSeed * ${BLINK_EVERY.toFixed(2)}, ${BLINK_EVERY.toFixed(2)});
-    float g = clamp(t / ${BLINK_TAKES.toFixed(2)}, 0.0, 1.0);
-    float shut = 1.0 - abs(g * 2.0 - 1.0);
-    float squash = max(1.0 - shut * 1.1, 0.03);
-    vec2 b = vec2(eye.x, eye.y / squash);
-    float sd = eyeShape(b, d, side);
-    float aa = max(fwidth(sd), 0.0005);
-    float inside = (1.0 - smoothstep(-aa, aa, sd)) * close;
-    float halo = exp(-max(sd, 0.0) / (d * 0.9)) * 0.28 * close;
-    vec3 core = mix(uEyeColour, vec3(1.0), 0.12 * min(uEyeGlow, 2.5));
-    glow = core * inside + uEyeColour * halo * (1.0 - inside);
+  if (vScreen > 0.5 && vScreen < 1.5 && uEyeOn > 0.5) {
+    float s = uEyeSize;
+    vec2 p = vec2(abs(vFace.x) - uEyeGap * 0.5, vFace.y);
+    p.y /= max(1.0 - shut * 0.94, 0.06);
+    float d = eyeShape(p, s);
+    float aa = max(fwidth(d), 0.0004);
+    float inside = 1.0 - smoothstep(-aa, aa, d);
+    float halo = exp(-max(d, 0.0) / (s * 0.8)) * 0.3 * (1.0 - shut * 0.7);
+    glow = mix(uEyeColour, vec3(1.0), 0.2) * inside + uEyeColour * halo * (1.0 - inside);
   }
 
   vec3 n = normalize(vNormalV);
   if (!gl_FrontFacing) n = -n;
   vec3 sunV = normalize(mat3(viewMatrix) * uSun);
-  float ndl = dot(n, sunV);
-  float w = max(fwidth(ndl) * 0.5, 0.0001);
-  float lit = smoothstep(0.18 - w, 0.18 + w, ndl);
+  float facing = dot(n, sunV);
+  float w = max(fwidth(facing) * 0.5, 0.0001);
+  float lit = smoothstep(0.1 - w, 0.1 + w, facing);
   vec3 dark = base * uShade;
-  float luma = dot(dark, vec3(0.2126, 0.7152, 0.0722));
-  dark = max(mix(vec3(luma), dark, 1.15), vec3(0.0));
-  vec3 col = mix(dark, base, mix(1.0, lit, uFlat));
+  vec3 col = mix(dark, base, mix(1.0, lit, uBand));
   gl_FragColor = vec4(col + glow, 1.0);
   #include <colorspace_fragment>
 }
 `;
 
-// Shared by every worn piece; each piece gets its own copy so a head can
-// carry its own eyes.
-export function makeLook(textures) {
+// One material per worn piece, sharing the sheet, sun and clock.
+export function makeLook(prints) {
   const base = {
-    uLogos: { value: textures.logos },
-    uScratch: { value: textures.scratch },
+    uPrints: { value: prints },
+    uHasPrints: { value: prints ? 1 : 0 },
     uSun: { value: SUN.clone() },
     uShade: { value: SHADE.clone() },
-    uFlat: { value: 1 },
+    uBand: { value: 1 },
     uTime: { value: 0 },
+    uBlinkAt: { value: -100 },
   };
-  const all = new Set();
   const wear = () => {
     const m = new THREE.ShaderMaterial({
       name: 'Wear',
@@ -267,65 +166,39 @@ export function makeLook(textures) {
       fragmentShader: FRAG,
       side: THREE.DoubleSide,
       uniforms: {
-        uLogos: base.uLogos,
-        uScratch: base.uScratch,
-        uSun: base.uSun,
-        uShade: base.uShade,
-        uFlat: base.uFlat,
-        uTime: base.uTime,
-        uToShell: { value: new THREE.Matrix4() },
+        ...base,
         uEyeOn: { value: 0 },
-        uEyeL: { value: new THREE.Matrix4() },
-        uEyeR: { value: new THREE.Matrix4() },
-        uCam: { value: new THREE.Vector3(0, 0, 5) },
         uEyeColour: { value: new THREE.Color('#9cf4ff') },
-        uEyeStyle: { value: 0 },
+        uEyeStyle: { value: 1 },
         uEyeSize: { value: 0.02 },
-        uEyeGlow: { value: 2 },
+        uEyeGap: { value: 0.1 },
         uSeed: { value: 0 },
       },
     });
     m.userData.own = true;
-    all.add(m);
-    const dispose = m.dispose.bind(m);
-    m.dispose = () => {
-      all.delete(m);
-      dispose();
-    };
     return m;
   };
-  return { wear, base, all };
+  return { wear, base };
 }
 
-// Give a head's material its eyes. eyes may be null (no screen).
-export function setEyes(material, shell, eyes, seed) {
+// eyes: { style, colour, size, spacing } or null.
+export function setEyes(material, eyes, seed) {
   const u = material.uniforms;
   if (!u || !u.uEyeOn) return;
-  if (!shell || !eyes) {
-    u.uEyeOn.value = 0;
-    material.userData.toShell = null;
-    return;
-  }
-  const f = eyeFrames(shell, eyes);
-  u.uEyeOn.value = 1;
-  u.uToShell.value.copy(f.toShell);
-  u.uEyeL.value.copy(f.left);
-  u.uEyeR.value.copy(f.right);
+  const k = eyes ? EYE_STYLES.indexOf(eyes.style) : 0;
+  u.uEyeOn.value = k > 0 ? 1 : 0;
+  if (k <= 0) return;
+  u.uEyeStyle.value = k;
   u.uEyeColour.value.set(eyes.colour);
-  u.uEyeStyle.value = Math.max(0, EYE_STYLES.indexOf(eyes.style));
-  u.uEyeSize.value = f.size;
-  u.uEyeGlow.value = eyes.glow ?? 2;
+  u.uEyeSize.value = eyes.size;
+  u.uEyeGap.value = eyes.spacing;
   u.uSeed.value = seed || 0;
-  material.userData.toShell = f.toShell;
-}
-
-export function aimEyes(mesh, camera) {
-  const m = mesh.material;
-  if (!m.userData || !m.userData.toShell) return;
-  cameraInShell(mesh, camera, m.userData.toShell, m.uniforms.uCam.value);
 }
 
 // ---------- ink ----------
+// Every panel of every piece has its own id colour. The scene is drawn a
+// second time in id colours; a line is inked wherever neighbouring pixels
+// carry different ids.
 const ID_VERT = /* glsl */ `
 attribute vec3 inkId;
 varying vec3 vId;
@@ -358,42 +231,27 @@ uniform sampler2D tId;
 uniform vec2 uPixel;
 uniform float uWidth;
 uniform float uInk;
-uniform float uBeat;
 varying vec2 vUv;
-float differs(vec4 here, vec2 at) {
-  vec4 there = texture2D(tId, at);
-  vec4 d = abs(there - here);
-  return step(0.004, d.r + d.g + d.b + d.a);
+float other(vec4 here, vec2 at) {
+  vec4 d = abs(texture2D(tId, at) - here);
+  return step(0.003, d.r + d.g + d.b + d.a);
 }
 void main() {
   vec3 colour = texture2D(tColour, vUv).rgb;
-  // A slow hand-drawn wobble, a fraction of a pixel.
-  vec2 wob = vec2(sin(vUv.y * 190.0 + uBeat * 1.7), cos(vUv.x * 170.0 + uBeat * 2.3)) * uPixel * 0.45;
-  vec2 uv = vUv + wob;
-  vec4 here = texture2D(tId, uv);
-  vec2 r = uPixel * uWidth;
-  float outer = 0.0;
-  outer += differs(here, uv + vec2(r.x, 0.0));
-  outer += differs(here, uv - vec2(r.x, 0.0));
-  outer += differs(here, uv + vec2(0.0, r.y));
-  outer += differs(here, uv - vec2(0.0, r.y));
-  outer += differs(here, uv + r * 0.7071);
-  outer += differs(here, uv - r * 0.7071);
-  outer += differs(here, uv + vec2(r.x, -r.y) * 0.7071);
-  outer += differs(here, uv + vec2(-r.x, r.y) * 0.7071);
-  float inner = 0.0;
-  inner += differs(here, uv + vec2(r.x, 0.0) * 0.5);
-  inner += differs(here, uv - vec2(r.x, 0.0) * 0.5);
-  inner += differs(here, uv + vec2(0.0, r.y) * 0.5);
-  inner += differs(here, uv - vec2(0.0, r.y) * 0.5);
-  float ink = clamp((outer * 0.5 + inner) / 3.0, 0.0, 1.0) * uInk;
-  gl_FragColor = vec4(mix(colour, vec3(0.006, 0.006, 0.012), ink), 1.0);
+  vec4 here = texture2D(tId, vUv);
+  float hits = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.7853982;
+    vec2 dir = vec2(cos(a), sin(a)) * uPixel * uWidth;
+    hits += other(here, vUv + dir) + 0.5 * other(here, vUv + dir * 0.5);
+  }
+  float ink = clamp(hits / 3.0, 0.0, 1.0) * uInk;
+  gl_FragColor = vec4(mix(colour, vec3(0.012, 0.012, 0.02), ink), 1.0);
   #include <colorspace_fragment>
 }
 `;
 
-// Draws the scene with ink lines. skip: objects left out of the id pass
-// (ground, shadow catcher), so no line is drawn around them.
+// skip: objects left out of the id pass (ground, sky), so no line around them.
 export function makeInk(renderer) {
   const deep = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
   const colour = new THREE.WebGLRenderTarget(4, 4, { type: deep ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: 4, depthBuffer: true });
@@ -409,9 +267,8 @@ export function makeInk(renderer) {
       tColour: { value: colour.texture },
       tId: { value: ids.texture },
       uPixel: { value: new THREE.Vector2(1, 1) },
-      uWidth: { value: 1.7 },
+      uWidth: { value: 1.5 },
       uInk: { value: 1 },
-      uBeat: { value: 0 },
     },
   });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post);
@@ -419,7 +276,7 @@ export function makeInk(renderer) {
   const postScene = new THREE.Scene();
   postScene.add(quad);
   const postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  const clear = new THREE.Color(0, 0, 0);
+  const black = new THREE.Color(0, 0, 0);
   const size = new THREE.Vector2();
   const keep = new THREE.Color();
 
@@ -432,12 +289,10 @@ export function makeInk(renderer) {
       colour.setSize(w, h);
       ids.setSize(w, h);
       post.uniforms.uPixel.value.set(1 / w, 1 / h);
-      // Theirs is 1.7 px on a tall screen. Scaled to this smaller view and
-      // kept between 1.1 and 2 CSS pixels so the lines stay readable.
-      const ratio = renderer.getPixelRatio();
-      post.uniforms.uWidth.value = Math.min(2, Math.max(1.1, (1.7 * h) / ratio / 800)) * ratio;
+      // about a 700th of the view's height, never under 1.2 screen pixels
+      post.uniforms.uWidth.value = Math.max(1.2 * renderer.getPixelRatio(), h / 700);
     },
-    render(scene, camera, skip, time) {
+    render(scene, camera, skip) {
       renderer.setRenderTarget(colour);
       renderer.render(scene, camera);
 
@@ -455,7 +310,7 @@ export function makeInk(renderer) {
       renderer.shadowMap.autoUpdate = false;
       renderer.getClearColor(keep);
       const alpha = renderer.getClearAlpha();
-      renderer.setClearColor(clear, 0);
+      renderer.setClearColor(black, 0);
       renderer.setRenderTarget(ids);
       renderer.clear();
       renderer.render(scene, camera);
@@ -465,7 +320,6 @@ export function makeInk(renderer) {
       scene.background = background;
       for (const o of hidden) o.visible = true;
 
-      post.uniforms.uBeat.value = Math.floor(time * 6);
       renderer.setRenderTarget(null);
       renderer.render(postScene, postCamera);
     },
@@ -473,7 +327,6 @@ export function makeInk(renderer) {
 }
 
 // ---------- backdrop ----------
-// Pale lilac ground, sky-blue backdrop with a soft band at the horizon.
 export function makeBackdrop() {
   const group = new THREE.Group();
   const sky = new THREE.Mesh(
@@ -482,17 +335,17 @@ export function makeBackdrop() {
       name: 'Sky',
       side: THREE.BackSide,
       depthWrite: false,
-      uniforms: { uTop: { value: new THREE.Color('#5f93d6') }, uLow: { value: new THREE.Color('#8fd2e0') } },
+      uniforms: { uTop: { value: new THREE.Color('#6a9ad8') }, uLow: { value: new THREE.Color('#9fd8e2') } },
       vertexShader: 'varying float vH; void main() { vH = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform vec3 uTop; uniform vec3 uLow; varying float vH; void main() { gl_FragColor = vec4(mix(uLow, uTop, smoothstep(0.0, 0.55, vH)), 1.0);\n#include <colorspace_fragment>\n}',
+      fragmentShader: 'uniform vec3 uTop; uniform vec3 uLow; varying float vH; void main() { gl_FragColor = vec4(mix(uLow, uTop, smoothstep(0.0, 0.5, vH)), 1.0);\n#include <colorspace_fragment>\n}',
     }),
   );
   sky.frustumCulled = false;
   group.add(sky);
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshBasicMaterial({ color: '#bcbfe8' }));
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshBasicMaterial({ color: '#c4c6ea' }));
   ground.rotation.x = -Math.PI / 2;
   group.add(ground);
-  const catcher = new THREE.Mesh(new THREE.CircleGeometry(12, 32), new THREE.ShadowMaterial({ color: '#5a62a8', opacity: 0.55 }));
+  const catcher = new THREE.Mesh(new THREE.CircleGeometry(12, 32), new THREE.ShadowMaterial({ color: '#5f66ac', opacity: 0.5 }));
   catcher.rotation.x = -Math.PI / 2;
   catcher.position.y = 0.002;
   catcher.receiveShadow = true;

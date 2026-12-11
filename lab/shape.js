@@ -116,7 +116,7 @@ export function reachLimb(upper, lower, endLength, target, pole) {
 // The mixer only writes a property when its value changes, so a value we
 // have adjusted may still be sitting there next frame. Remember what the
 // mixer last wrote (raw) and what we turned it into (mine) to tell.
-class Kept {
+export class Kept {
   constructor(bone, prop) {
     this.v = bone[prop];
     this.raw = this.v.clone();
@@ -159,7 +159,7 @@ export class Shaper {
     top.updateMatrixWorld(true);
     this.shin = len('Leg_LowerL', 'footL');
     this.forearm = len('Arm_LowerL', 'HandL');
-    this.ankle = 0.075; // ankle joint above the sole, measured on their shoes
+    this.ankle = 0.146; // ankle joint above the sole: the rest pose stands on y = 0
     this.gap = 0;
     this.kept = new Map();
     for (const side of SIDES) {

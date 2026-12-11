@@ -1,51 +1,54 @@
-// Ready-made characters. Data only. "ours" lists the parts made by us;
-// everything else in a character is Shopify's file from the mirror.
-// Pieces are named as in wearables.json (theirs) and own/own.json (ours).
+// The cast: nine riders, every piece our own. Names are ours.
+// shape: a preset name from shape.js, or the values themselves.
 export const CAST = [
   {
-    name: 'Screenshot outfit',
-    head: ['Spire'], top: ['Hoodie', 'Purple'], bottom: ['Shorts', 'Blue'], feet: ['Runners', 'Green Orange'], deck: 'Blue Marble',
-    shape: 'Standard', ours: [],
+    name: 'Halo Courier',
+    note: 'Built to the flight-courier picture: capped helmet with a blue face plate, white and orange flight jacket, olive cargo trousers, strap, pouch and holster.',
+    head: ['Pilot helmet', 'White orange'], top: ['Flight jacket', 'White orange'], bottom: ['Cargo trousers', 'Olive'], feet: ['Flight boots', 'White orange'],
+    extras: [['Sling pouch', 'Orange'], ['Thigh holster', 'Charcoal']], deck: 'Sunrise',
+    shape: { height: 1.05, legs: 1.1, arms: 1.06, shoulders: 0.98, limbs: 0.86, build: 0.9, head: 0.9 },
   },
   {
     name: 'Night Prowl',
-    head: ['Facet mask (own)'], top: ['Crop bomber (own)', 'Night pink'], bottom: ['Skinny', 'Black'], feet: ['Boots', 'Purple'], deck: 'Night pink (own)',
-    extras: 'Collar and gauntlets (own)', shape: 'Tall lanky',
-    ours: ['mask', 'jacket', 'collar', 'gauntlets', 'deck colours', 'body shape'],
+    note: 'Our take on the sketch: tall and slim, faceted mask with a jaw respirator, flared collar, cropped jacket, clawed gauntlets.',
+    head: ['Facet mask', 'Night pink'], top: ['Crop bomber', 'Night pink'], bottom: ['Skinny', 'Black'], feet: ['Flight boots', 'Purple'],
+    extras: [['Gauntlets', 'Steel']], deck: 'Night grid', shape: 'Tall lanky',
   },
   {
-    name: 'Own robot',
-    head: ['Dome (own)'], top: ['Panel jacket (own)', 'Signal'], bottom: ['Cargo trousers (own)', 'Signal'], feet: ['Block boots (own)', 'Signal'], deck: 'Signal (own)',
-    shape: 'Standard', ours: ['mask', 'top', 'bottom', 'shoes', 'deck colours'],
+    name: 'Mochi',
+    note: 'Cat-ear helmet, hoodie, cargo shorts and runners.',
+    head: ['Cat ears', 'Cream black'], top: ['Hoodie', 'Purple'], bottom: ['Cargo shorts', 'Blue'], feet: ['Runners', 'Red green'],
+    extras: [], deck: 'Tide', shape: 'Standard',
+  },
+  {
+    name: 'Aiko',
+    note: 'A human on the same skeleton: hair, a drawn face that blinks, blazer, slim trousers. The skeleton has no face, finger, hair or cloth joints, so none of those move.',
+    head: ['Hair (human)', 'Black hair'], top: ['School blazer', 'Navy'], bottom: ['Skinny', 'Navy'], feet: ['High-tops', 'White'],
+    extras: [], deck: 'Split', shape: { height: 0.98, legs: 1.06, shoulders: 0.84, limbs: 0.76, build: 0.8, head: 1.04, hands: 0.86, feet: 0.92 },
   },
   {
     name: 'Brick',
-    head: ['Slab (own)'], top: ['Puffer Jacket', 'Green'], bottom: ['Baggy', 'Grey'], feet: ['Boots', 'Orange'], deck: 'Steps',
-    shape: 'Short stocky', ours: ['mask', 'body shape'],
-  },
-  {
-    name: 'Stilt',
-    head: ['Antenna'], top: ['Work Shirt', 'Yellow'], bottom: ['Skinny', 'Green'], feet: ['Converse', 'White'], deck: 'Slash',
-    shape: 'Tall lanky', ours: ['body shape'],
+    head: ['Block', 'Yellow'], top: ['Puffer', 'Green'], bottom: ['Baggy', 'Brown'], feet: ['Flight boots', 'Tan'],
+    extras: [], deck: 'Checker', shape: 'Short stocky',
   },
   {
     name: 'Pip',
-    head: ['Crest (own)'], top: ['Shirt', 'Orange'], bottom: ['Baggy Shorts', 'Beige'], feet: ['Vans', 'Green'], deck: 'Chevron',
-    eyes: { style: 'happy', colour: '#ffd08a' }, shape: 'Kid size', ours: ['mask', 'body shape'],
-  },
-  {
-    name: 'Atlas',
-    head: ['Shark'], top: ['Panel jacket (own)', 'Rust'], bottom: ['Jogger', 'Rock'], feet: ['Block boots (own)', 'Rust'], deck: 'Purple Wave',
-    shape: 'Broad', ours: ['top', 'shoes', 'body shape'],
-  },
-  {
-    name: 'Wisp',
-    head: ['Dome (own)'], top: ['Jeans Jacket', 'Purple'], bottom: ['Cargo trousers (own)', 'Ice'], feet: ['Slippers', 'Blue'], deck: 'Signal (own)',
-    eyes: { style: 'ring', colour: '#a3f3ff' }, shape: 'Slim', ours: ['mask', 'bottom', 'deck colours', 'body shape'],
+    head: ['Dome', 'Mint coral'], top: ['Tee', 'Orange'], bottom: ['Cargo shorts', 'Beige'], feet: ['Slip-ons', 'Checker'],
+    extras: [['Headphones', 'Orange']], deck: 'Arrow', shape: 'Kid size',
   },
   {
     name: 'Volt',
-    head: ['Slab (own)'], top: ['Hoodie', 'Green'], bottom: ['Shorts', 'Pink'], feet: ['Runners', 'Blue'], deck: 'Night pink (own)',
-    eyes: { style: 'cross', colour: '#fff2a3' }, extras: 'Gauntlets (own)', shape: 'Standard', ours: ['mask', 'gauntlets', 'deck colours'],
+    head: ['Fin', 'Blue white'], top: ['Panel jacket', 'Signal'], bottom: ['Joggers', 'Black'], feet: ['Runners', 'Blue'],
+    extras: [], deck: 'Split', shape: 'Broad',
+  },
+  {
+    name: 'Sunny',
+    head: ['Cat ears', 'Pink white'], top: ['Work shirt', 'Yellow'], bottom: ['Baggy', 'Denim'], feet: ['High-tops', 'Blue orange'],
+    extras: [['Headphones', 'Teal']], deck: 'Plain wood', shape: 'Standard',
+  },
+  {
+    name: 'Rook',
+    head: ['Dome', 'Yellow black'], top: ['Flight jacket', 'Black lime'], bottom: ['Cargo trousers', 'Charcoal'], feet: ['Flight boots', 'Black lime'],
+    extras: [['Sling pouch', 'Black']], deck: 'Night grid', shape: 'Slim',
   },
 ];
