@@ -266,8 +266,32 @@ Bot").
 
 `/lab/` on this site is a small page of our own code that puts the rider
 together from these files the same way, swaps pieces and colourways,
-and plays any clip. It also offers one head piece we made ourselves
-(`lab/own/`), to show an own-made part riding on their skeleton.
+and plays any clip. It uses three.js 0.182 and the stock meshoptimizer
+decoder (both copied from local installs), not the game's scripts.
+
+Checked without a browser, by running our own `assemble.js` with
+three.js over the files: all 23 pieces and the board bind to the rider
+with no drift from their bind pose, all 60 colour lists cover every
+colour index, and all 6,202 animation tracks find their joint. Nothing
+was seen rendered on the machine that built it.
+
+Not reproduced in the lab: the faces drawn on the heads, deck graphics,
+clothing prints, the game's own shading, and its foot placement code.
+
+### One own-made piece
+
+`lab/own/head_lantern.glb` (1,796 triangles, 76 KB) is a head we made
+ourselves with a Python script (`make_head_lantern.py`, trimesh): a
+lantern with a visor, eye studs, side bolts and a handle. It is a plain
+mesh modelled in the Head joint's own space and added to that joint, so
+it follows every clip. `head_lantern_preview.png` is a rough software
+render of it.
+
+What these tools can and cannot make yet: rigid pieces that ride on one
+joint (heads, hats, a backpack, a deck) work now. Clothes that bend
+across joints (tops, bottoms, shoes) need skin weights; the file format
+side can be written with the same tools, but no weight painting tool is
+installed, so a skinned piece has not been made or tested.
 
 ## Ideas worth borrowing for MindCurator World
 

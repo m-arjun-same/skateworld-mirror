@@ -3,13 +3,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/meshopt/meshopt_decoder.js';
-import { makeOrbit } from './orbit.js?v=3';
-import { firstSkinned, firstMesh, paint, jointsOf, bindPiece } from './assemble.js?v=3';
+import { makeOrbit } from './orbit.js?v=4';
+import { firstSkinned, firstMesh, paint, jointsOf, bindPiece } from './assemble.js?v=4';
 
 const ASSETS = '../cdn/shopifycloud/data_stories_website/assets/';
 const SLOTS = ['head', 'top', 'bottom', 'feet'];
 // Head pieces made by us: plain meshes that ride on the Head joint.
-const OWN_HEADS = [];
+const OWN_HEADS = [{ name: 'Lantern (own-made)', own: 'own/head_lantern.glb?v=4' }];
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status');
@@ -271,7 +271,7 @@ async function start() {
   frame();
   try {
     say('Loading the table of pieces');
-    const res = await fetch('wearables.json?v=3');
+    const res = await fetch('wearables.json?v=4');
     if (!res.ok) throw new Error(`wearables.json answered ${res.status}`);
     W = await res.json();
     for (const own of OWN_HEADS) W.slots.head.push(own);
