@@ -369,7 +369,7 @@ simpler that should look similar.
   constant "clear" UV that points at an empty atlas texel. The atlas
   colour replaces the base colour by the atlas alpha.
 - Worn look: `Skratchmask_1k` (1024², `.webp` and `.ktx2`), red channel,
-  sampled at `TEXCOORD_2` and multiplied onto the colour. This is what
+  sampled at `TEXCOORD_2` and multiplied onto the colour. The texture
   is a sheet of hand-drawn ink detail (seam lines, creases, hatching,
   cracks), seen by looking at the texture; their separate `hatch` code
   was not read.
