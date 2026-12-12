@@ -327,8 +327,9 @@ function makeWalk(rest, P = WALK) {
 
 // ---------- PICTURE POSE ----------
 // A still pose to match the swordsman picture: weight on the left leg, the right foot a little forward,
-// the right hand up in front of the right shoulder holding the sword's grip so the blade lies back over
-// that shoulder, the left arm hanging, the head turned to the viewer on the rider's left.
+// the right hand up in front of the right shoulder at collarbone height holding the sword's grip, elbow
+// up and out, the blade rising steeply (about 40 degrees) up and back over that shoulder and out to the
+// rider's right, clear of the hair, the left arm hanging, the head turned to the viewer on the rider's left.
 // Lengths in metres, angles in degrees. Arm values are measured from the shoulder joint, in the chest's turn.
 export const PICTURE = {
   hip: [0.03, 0.838, 0.0], hipYaw: -5, hipPitch: 1, hipRoll: -3,
@@ -336,8 +337,8 @@ export const PICTURE = {
   headYaw: 26, headPitch: 5, headRoll: 3,
   feet: { L: { x: 0.135, z: -0.07, yaw: 40 }, R: { x: -0.15, z: 0.075, yaw: -14 } },
   sole: 0.146, kneeOut: 0.05,
-  // right arm: where the hand joint is, where the elbow leans, and the way the blade points
-  right: { hand: [-0.2, -0.03, 0.16], pole: [-0.26, -0.2, 0.04], blade: [0.3, 0.15, -0.7] },
+  // right arm: where the hand joint is, where the elbow leans, the way the blade points and the way its flat side looks
+  right: { hand: [-0.075, -0.045, 0.175], pole: [-0.34, -0.03, 0.06], blade: [-0.3, 0.72, -0.62], flat: [0.55, 0.76, 0.36] },
   // left arm: hanging, a little out and forward, elbow leaning back
   left: { hand: [0.085, -0.378, 0.065], pole: [0.14, -0.2, -0.1] },
   board: { x: 0.62, z: -0.12 },
@@ -407,8 +408,15 @@ export function makePicture(rest, P = PICTURE) {
       // the grip lies across the palm: the hand's thumb side (its Z) points along the blade, its fingers'
       // root direction (its Y) carries on from the forearm as nearly as that allows
       const z = new V3(...A.blade).normalize().applyQuaternion(chestD);
-      const y = foreDir.clone().addScaledVector(z, -foreDir.dot(z)).normalize();
-      const x = new V3().crossVectors(y, z);
+      let y = foreDir.clone().addScaledVector(z, -foreDir.dot(z)).normalize();
+      let x = new V3().crossVectors(y, z);
+      if (A.flat) {
+        // the way the blade's flat side looks is given: the wrist is turned about the blade to suit
+        const f = new V3(...A.flat).applyQuaternion(chestD);
+        x = f.addScaledVector(z, -f.dot(z)).normalize();
+        y = new V3().crossVectors(z, x);
+        if (y.dot(foreDir) < 0) { x.negate(); y.negate(); }
+      }
       handWQ = new Q().setFromRotationMatrix(new M4().makeBasis(x, y, z));
     } else {
       handWQ = aLoWQ.clone().multiply(rAL.clone().invert()).multiply(rig.restWQ.get('Hand' + S));

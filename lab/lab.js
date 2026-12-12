@@ -4,17 +4,17 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/meshopt/meshopt_decoder.js';
-import { makeOrbit } from './orbit.js?v=11';
-import { readRig } from './kit.js?v=11';
-import { KIT } from './parts.js?v=11';
-import { Character, SLOTS } from './character.js?v=11';
-import { makeLook, makeInk, makeBackdrop, makeBlob, makePrints, setEyes, blinkAt, SUN, EYE_STYLES } from './look.js?v=11';
-import { SHAPE_KEYS, SHAPE_LABELS, SHAPE_RANGE, SHAPE_PRESETS, shapeOf } from './shape.js?v=11';
-import { CAST } from './cast.js?v=11';
-import { makeOwnActions, restFromScene } from './actions.js?v=11';
-import { lineUp, boxOf, boxThrough, faceCamera } from './lineup.js?v=11';
+import { makeOrbit } from './orbit.js?v=12';
+import { readRig } from './kit.js?v=12';
+import { KIT } from './parts.js?v=12';
+import { Character, SLOTS } from './character.js?v=12';
+import { makeLook, makeInk, makeBackdrop, makeBlob, makePrints, setEyes, blinkAt, SUN, EYE_STYLES } from './look.js?v=12';
+import { SHAPE_KEYS, SHAPE_LABELS, SHAPE_RANGE, SHAPE_PRESETS, shapeOf } from './shape.js?v=12';
+import { CAST } from './cast.js?v=12';
+import { makeOwnActions, restFromScene } from './actions.js?v=12';
+import { lineUp, boxOf, boxThrough, faceCamera } from './lineup.js?v=12';
 
-const V = '?v=11';
+const V = '?v=12';
 const EYE_COLOURS = ['#a5ffa3', '#ffa3f5', '#a3f3ff', '#fff2a3', '#ffc5a3', '#ff5fb0', '#ffffff', '#ff6b5e'];
 const OFF_BOARD = new Set(['Stand Idle', 'Step Off', 'Stand Pivot', 'Jump on Board']);
 
@@ -245,6 +245,10 @@ function playClip() {
   if (picture !== wasPicture) {
     wasPicture = picture;
     if (carrySword(sel, picture)) wear('extras');
+    // the picture pose faces straight ahead (the riding stance stands turned on the board), so it
+    // gets its own front three-quarter view; leaving it goes back to the usual one
+    if (picture) pictureView();
+    else frontView();
   }
   const note = ownNotes.get(base) || (OFF_BOARD.has(base) ? 'An off-board motion: the rider stands on the ground and the board is beside them.' : '');
   $('clipinfo').textContent = `${clip.duration.toFixed(2)} s, ${clip.tracks.length} tracks`;
@@ -252,6 +256,14 @@ function playClip() {
 }
 
 // ---------- camera ----------
+// The picture pose's view: from the rider's front left, the side the head is turned to.
+function pictureView() {
+  const s = orbit.state;
+  s.yaw = 0.5;
+  s.pitch = 0.12;
+  s.dist = 3.6;
+  target.set(0, 0.9, 0);
+}
 // The front three-quarter view every cast member opens in.
 function frontView() {
   const s = orbit.state;

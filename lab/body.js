@@ -1,7 +1,7 @@
 // Tops (with arms and hands), bottoms and shoes. Own shapes, built with the
 // kit onto the kept skeleton's rest pose. The rider faces +Z, left is +X.
 import * as THREE from 'three';
-import { Build, chain, rigid, sides, mixed, lerp } from './kit.js?v=11';
+import { Build, chain, rigid, sides, mixed, lerp } from './kit.js?v=12';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const smooth = (a, b, x) => {
@@ -536,6 +536,9 @@ export function makeShoe(spec) {
         const foot = chain(rig, [`foot${S}`, `toe${S}`], { blend: 0.03, dirs: { 1: [0, 0, 1] } });
         const st = spec.sole || 0.034; // sole thickness
         const w = spec.width || 0.056;
+        // a shorter foot: lengths in front of the ankle line and behind it, as shares of the usual
+        const kz = (z) => z * (z >= 0 ? spec.toe || 1 : spec.heel || 1);
+        const slim = spec.slim || 1; // a lower, closer upper over the foot (collarSlim: the same for the ankle)
         // sole: a foot-shaped outline pushed up from the ground
         const outline = [];
         const N = 22;
@@ -544,7 +547,7 @@ export function makeShoe(spec) {
           const cz = Math.cos(a);
           const z = cz >= 0 ? cz * (spec.pointed ? 0.186 : 0.172) : cz * 0.128;
           const wide = w * (1.06 + 0.1 * smooth(-0.2, 0.6, cz)) * (spec.chunky ? 1.08 : 1) * (spec.pointed ? 1 - 0.5 * smooth(0.55, 1, cz) : 1);
-          outline.push([z, Math.sign(Math.sin(a)) * Math.pow(Math.abs(Math.sin(a)), 0.65) * wide]);
+          outline.push([kz(z), Math.sign(Math.sin(a)) * Math.pow(Math.abs(Math.sin(a)), 0.65) * wide]);
         }
         B.set({ slot: 2, ink: B.panel() }, foot);
         B.prism(outline, { at: [x, 0, 0.004], u: [0, 0, 1], v: [1, 0, 0], d: st * 0.55, d0: 0, bevel: 0.004 });
@@ -564,7 +567,7 @@ export function makeShoe(spec) {
         if (spec.pointed) U.splice(6, 3, [0.125, w * 0.94, 0.038], [0.153, w * 0.66, 0.03], [0.172, w * 0.38, 0.022], [0.183, w * 0.16, 0.012]);
         B.set({ slot: 0, ink: pU }, foot);
         B.loft(
-          U.map(([z, half, up]) => ({ c: [x, st + 0.012, z], r: [half, up, 0.014], n: 2.6 })),
+          U.map(([z, half, up]) => ({ c: [x, st + 0.012, kz(z)], r: [half, up * slim, 0.014], n: 2.6 })),
           {
             segs: 14,
             axis: [0, 0, 1],
@@ -587,13 +590,14 @@ export function makeShoe(spec) {
         const cz = A.z + 0.004;
         const pC = B.panel();
         B.set({ slot: 0, ink: pC }, rigid(`foot${S}`));
+        const cs = spec.collarSlim || 1;
         const col = [
-          { c: [x, st + 0.04, cz + 0.012], r: [w * 0.9, 0.07, 0.058], n: 2.4 },
-          { c: [x, 0.13, cz + 0.004], r: [w * 0.9, 0.062, 0.054], n: 2.4 },
-          { c: [x, top - 0.03, cz], r: [w * 0.94, 0.06, 0.056], n: 2.4 },
-          { c: [x, top - 0.012, cz], r: [w * 1.0 * fold, 0.064 * fold, 0.06 * fold], n: 2.4 },
-          { c: [x, top, cz], r: [w * 0.96 * fold, 0.06 * fold, 0.057 * fold], n: 2.4 },
-          { c: [x, top + 0.002, cz], r: [w * 0.8, 0.05, 0.046], n: 2.4 },
+          { c: [x, st + 0.04, cz + 0.012 * cs], r: [w * 0.9, 0.07 * cs, 0.058 * cs], n: 2.4 },
+          { c: [x, 0.13, cz + 0.004], r: [w * 0.9, 0.062 * cs, 0.054 * cs], n: 2.4 },
+          { c: [x, top - 0.03, cz], r: [w * 0.94, 0.06 * cs, 0.056 * cs], n: 2.4 },
+          { c: [x, top - 0.012, cz], r: [w * 1.0 * fold, 0.064 * fold * cs, 0.06 * fold * cs], n: 2.4 },
+          { c: [x, top, cz], r: [w * 0.96 * fold, 0.06 * fold * cs, 0.057 * fold * cs], n: 2.4 },
+          { c: [x, top + 0.002, cz], r: [w * 0.8, 0.05 * cs, 0.046 * cs], n: 2.4 },
         ];
         B.loft(col, { segs: 14, paint: (q) => (q.i >= 2 ? { slot: spec.collarSlot ?? 1, ink: pC + 1 } : spec.height === 'boot' && q.i === 1 && Math.abs(q.a) > 2.3 ? { slot: 3, ink: pC + 2 } : null) });
         B.panel();
@@ -632,9 +636,9 @@ export function makeShoe(spec) {
         if (spec.strap) {
           B.set({ slot: 3, ink: B.panel() }, rigid(`foot${S}`));
           const sy = spec.strapY || 0.165;
-          B.loft([{ c: [x, sy, cz], r: [w * 1.02, 0.068, 0.062], n: 2.4 }, { c: [x, sy + 0.03, cz], r: [w * 1.02, 0.066, 0.061], n: 2.4 }], { segs: 14 });
+          B.loft([{ c: [x, sy, cz], r: [w * 1.02, 0.068 * cs, 0.062 * cs], n: 2.4 }, { c: [x, sy + 0.03, cz], r: [w * 1.02, 0.066 * cs, 0.061 * cs], n: 2.4 }], { segs: 14 });
           B.set({ slot: 4, ink: B.panel() });
-          B.rbox([x + w * 0.9, sy + 0.015, cz + 0.02], [0.012, 0.026, 0.03], { n: 4 });
+          B.rbox([x + w * 0.9, sy + 0.015, cz + 0.02 * cs], [0.012, 0.026, 0.03], { n: 4 });
         }
         if (spec.heelTab) {
           B.set({ slot: 3, ink: B.panel() }, rigid(`foot${S}`));

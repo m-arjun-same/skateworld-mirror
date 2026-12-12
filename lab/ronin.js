@@ -3,8 +3,8 @@
 // sword in two carries. Own shapes, built with the kit onto the kept
 // skeleton's rest pose. The rider faces +Z, left is +X.
 import * as THREE from 'three';
-import { Build, chain, rigid, sides, lerp } from './kit.js?v=11';
-import { torsoRings, torsoAt, along } from './body.js?v=11';
+import { Build, chain, rigid, sides, lerp } from './kit.js?v=12';
+import { torsoRings, torsoAt, along } from './body.js?v=12';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const smooth = (a, b, x) => {
@@ -75,8 +75,10 @@ export const GRIP = [0.044, 0.089, 0];
 const CURL = {
   fist: [[0.002, 0.088], [0.008, 0.11], [0.026, 0.121], [0.046, 0.113], [0.055, 0.095], [0.051, 0.077], [0.041, 0.067]],
   grip: [[0.002, 0.088], [0.008, 0.115], [0.031, 0.13], [0.06, 0.124], [0.077, 0.101], [0.075, 0.075], [0.061, 0.056]],
+  // a loose half-closed hand: the fingers hang together, bent in a gentle arc towards the palm
+  loose: [[0.002, 0.09], [0.003, 0.112], [0.008, 0.133], [0.017, 0.152], [0.029, 0.166], [0.041, 0.172], [0.051, 0.17]],
 };
-function humanHand(B, rig, s, slot, grip) {
+function humanHand(B, rig, s, slot, grip, loose) {
   const S = s > 0 ? 'L' : 'R';
   const wraps = slot === 5; // a bandaged hand: lines round each finger
   B.set({ slot, ink: B.panel() }, rigid(`Hand${S}`));
@@ -95,16 +97,19 @@ function humanHand(B, rig, s, slot, grip) {
       { segs: 12, capA: true, capB: true },
     );
     // four thick fingers, curled round towards the palm
-    const curl = grip ? CURL.grip : CURL.fist;
+    const curl = grip ? CURL.grip : loose ? CURL.loose : CURL.fist;
+    // (a loose hand: the fingers lie side by side with no gaps and nearly one length, and share one
+    // ink panel, so the hand reads as one soft shape with the wraps as bands across it, not as claws)
+    const pAll = B.panel();
     for (let f = 0; f < 4; f++) {
-      const z = -0.0345 + f * 0.023;
-      const k = [0.86, 0.97, 1, 0.94][f]; // little finger first
-      const r = 0.0128 * (f === 0 ? 0.92 : 1);
-      const p0 = B.panel();
+      const z = loose ? -0.0318 + f * 0.0212 : -0.0345 + f * 0.023;
+      const k = (loose ? [0.84, 0.96, 1, 0.95] : [0.86, 0.97, 1, 0.94])[f]; // little finger first
+      const r = (loose ? 0.0122 : 0.0128) * (f === 0 ? 0.92 : 1);
+      const p0 = loose ? pAll : B.panel();
       B.set({ ink: p0 });
       B.loft(
         curl.map(([x, y], i) => ({ c: [curl[0][0] + (x - curl[0][0]) * k, curl[0][1] + (y - curl[0][1]) * k, z], r: r * (i === curl.length - 1 ? 0.82 : 1) })),
-        { segs: 7, path: true, capA: true, capB: true, paint: (q) => ({ ink: p0 + (wraps ? q.i % 3 : 0) }) },
+        { segs: 7, path: true, capA: true, capB: true, paint: (q) => ({ ink: p0 + (loose ? (wraps ? Math.floor(q.i / 2) % 2 : 0) : wraps ? q.i % 3 : 0) }) },
       );
       B.panel();
       B.panel();
@@ -119,12 +124,20 @@ function humanHand(B, rig, s, slot, grip) {
     B.set({ ink: B.panel() });
     const far = grip ? 1 : 0.8;
     B.loft(
-      [
-        { c: [0.008, 0.026, 0.036], r: 0.0145 },
-        { c: [0.026 * far, 0.04, 0.056], r: 0.0138 },
-        { c: [0.058 * far, 0.05, 0.058], r: 0.0128 },
-        { c: [0.08 * far, 0.064, 0.05], r: 0.0105 },
-      ],
+      loose
+        ? [
+            // resting along the side of the first finger
+            { c: [0.006, 0.024, 0.034], r: 0.0142 },
+            { c: [0.012, 0.05, 0.05], r: 0.0135 },
+            { c: [0.02, 0.08, 0.052], r: 0.0122 },
+            { c: [0.03, 0.104, 0.047], r: 0.01 },
+          ]
+        : [
+            { c: [0.008, 0.026, 0.036], r: 0.0145 },
+            { c: [0.026 * far, 0.04, 0.056], r: 0.0138 },
+            { c: [0.058 * far, 0.05, 0.058], r: 0.0128 },
+            { c: [0.08 * far, 0.064, 0.05], r: 0.0105 },
+          ],
       { segs: 7, path: true, capA: true, capB: true },
     );
   });
@@ -320,7 +333,7 @@ export const wrapTunic = {
       // two stitches on the sleeve's outer face
       B.set({ slot: 2, ink: pC }, arm);
       for (const [u, r] of [[lerp(s0, sE, 0.55), 0.101], [lerp(s0, sE, 0.8), 0.111]]) stitch(B, at(u).addScaledVector(outward, r * 0.93).add(v3(0, 0, 0.03)), [d.x * 0.3 + 0.2, d.y * 0.3 + 0.9, 0.2]);
-      humanHand(B, rig, s, s > 0 ? 5 : 4, s < 0);
+      humanHand(B, rig, s, s > 0 ? 5 : 4, s < 0, s > 0);
     });
     return B;
   },
@@ -383,7 +396,7 @@ export const balloon = {
       for (let i = 0; i < 4; i++) B.panel();
       // bare shin
       B.set({ slot: 4, ink: B.panel() });
-      B.loft([{ c: at(sK * 1.12), r: 0.05 }, { c: at(lerp(sK, 1, 0.38)), r: [0.054, 0.062] }, { c: at(0.86), r: 0.045 }, { c: at(0.99), r: 0.04 }], { segs: 10, path: true });
+      B.loft([{ c: at(sK * 1.12), r: 0.05 }, { c: at(lerp(sK, 1, 0.38)), r: [0.054, 0.062] }, { c: at(0.84), r: 0.042 }, { c: at(0.93), r: 0.035 }, { c: at(0.99), r: 0.033 }], { segs: 10, path: true });
       // stitch marks on the front of the left thigh
       if (s > 0) {
         B.set({ slot: 2, ink: pLeg });
@@ -398,8 +411,54 @@ export const balloon = {
   },
 };
 
-// ---------- rope belt with a pouch, a cloth roll, a hanging cord and a sash tail ----------
+// ---------- rope belt with a pouch, a cloth roll, a hanging cord and a hanging sash tail ----------
 // Slots: 0 rope, 1 pouch, 2 toggle, 3 roll, 4 cord, 5 dark, 6 sash.
+// Where the two tails hang (rest pose). Each lies on the left trouser leg, a few millimetres off the
+// cloth: y: from where to where it falls (it starts tucked under the rope);
+// turn: where on the leg it lies, as an angle from straight behind towards the rider's left, with a
+// sway added for a gentle S; off: how far it stands off the cloth; kick: how far its end swings out.
+export const SASH = {
+  tail: { y: [0.872, 0.5], turn: 0.5, sway: 0.1, off: 0.006, kick: 0.034, n: 18 },
+  cord: { y: [0.872, 0.765], turn: 0.26, sway: 0.02, off: 0.008, kick: 0.004, n: 8 },
+  top: 0.02, // the extra they stand off just under the rope, where the thigh's top swells in a crouch
+};
+let trouserAt = null;
+// The trousers' own surface: how far out the cloth reaches from the left leg's line at height y, looking
+// the way `turn` says. Found by looking in from outside along that line at the trousers' triangles.
+function trouserReach(rig, y, turn) {
+  if (!trouserAt) {
+    const T = balloon.build(rig);
+    const hip = rig.pos('Leg_UpperL').add(v3(0.012, 0.03, 0.004));
+    const knee = rig.pos('Leg_LowerL');
+    trouserAt = { T, line: (yy) => hip.clone().lerp(knee, (hip.y - yy) / (hip.y - knee.y)) };
+  }
+  const { T } = trouserAt;
+  const c = trouserAt.line(y);
+  const d = v3(Math.sin(turn), 0, -Math.cos(turn));
+  const FAR = 0.5;
+  const o = c.clone().addScaledVector(d, FAR); // looking back in from here, along -d
+  const A = v3(0, 0, 0), e1 = v3(0, 0, 0), e2 = v3(0, 0, 0), h = v3(0, 0, 0), q = v3(0, 0, 0), sV = v3(0, 0, 0);
+  const dir = d.clone().negate();
+  let first = FAR;
+  for (let t = 0; t < T.idx.length; t += 3) {
+    const ia = T.idx[t] * 3, ib = T.idx[t + 1] * 3, ic = T.idx[t + 2] * 3;
+    A.set(T.pos[ia], T.pos[ia + 1], T.pos[ia + 2]);
+    e1.set(T.pos[ib] - A.x, T.pos[ib + 1] - A.y, T.pos[ib + 2] - A.z);
+    e2.set(T.pos[ic] - A.x, T.pos[ic + 1] - A.y, T.pos[ic + 2] - A.z);
+    h.crossVectors(dir, e2);
+    const det = e1.dot(h);
+    if (Math.abs(det) < 1e-12) continue;
+    sV.subVectors(o, A);
+    const u = sV.dot(h) / det;
+    if (u < 0 || u > 1) continue;
+    q.crossVectors(sV, e1);
+    const v = dir.dot(q) / det;
+    if (v < 0 || u + v > 1) continue;
+    const dist = e2.dot(q) / det;
+    if (dist > 0 && dist < first) first = dist;
+  }
+  return { c, d, most: FAR - first };
+}
 export const ropeBelt = {
   name: 'Rope belt',
   slots: ['rope', 'pouch', 'toggle', 'roll', 'cord', 'dark', 'sash'],
@@ -466,31 +525,53 @@ export const ropeBelt = {
     // a tie round the roll
     B.set({ slot: 0, ink: B.panel() });
     B.loft([{ c: roll(0.012), r: 0.0385 }, { c: roll(0.03), r: 0.0385 }], { segs: 12, path: true });
-    // at the left hip: a braided cord with a tassel and a long thin sash
-    // tail, both swept out behind and to the left
-    const hip = rigid('Hip');
-    const cp = torsoAt(rings, 0.862, 1.72, 0.034);
-    const sweep = (p0, len, drop, way, lift) => (t) => v3(p0.x + way[0] * len * t, p0.y - drop * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.5) + lift * t * t, p0.z + way[1] * len * t);
-    const cordAt = sweep(cp, 0.3, 0.2, [0.93, -0.37], 0.035);
-    const cord = [];
-    for (let k = 0; k <= 12; k++) cord.push({ c: cordAt(k / 12), r: 0.0082 * (1 + 0.16 * Math.cos(k * Math.PI)) });
+    // behind the left hip: a short braided cord with a small tassel and a thin sash tail. Both hang:
+    // they lie down the back of the left trouser leg, close on the cloth, and move as it does,
+    // so nothing stands out sideways into the arm's swing.
+    // (they are hung on the joints exactly as the trouser cloth under them is)
+    const legL = chain(rig, ['Hip', 'Leg_UpperL', 'Leg_LowerL'], { blend: [0.05, 0.05], end: rig.pos('footL') });
+    const fall = (T) => {
+      const ctrl = [];
+      const K = 12;
+      for (let k = 0; k <= K; k++) {
+        const t = k / K;
+        const y = lerp(T.y[0], T.y[1], t);
+        const turn = T.turn + T.sway * Math.sin(t * Math.PI * 2);
+        // the cloth's furthest reach under the tail's whole width, and a little above and below
+        let most = 0;
+        for (const dy of [-0.012, 0, 0.012]) for (const da of [-0.1, 0, 0.1]) most = Math.max(most, trouserReach(rig, y + dy, turn + da).most);
+        const { c, d } = trouserReach(rig, y, turn);
+        ctrl.push(c.addScaledVector(d, most + T.off + SASH.top * smooth(0.79, 0.85, y) + T.kick * smooth(0.7, 1, t) ** 2));
+      }
+      return hang(ctrl, T.n);
+    };
+    const hang = (ctrl, n) => {
+      // a smooth curve through the control points
+      const P = [ctrl[0], ...ctrl, ctrl[ctrl.length - 1]];
+      const out = [];
+      for (let k = 0; k <= n; k++) {
+        const u = (k / n) * (ctrl.length - 1);
+        const i = Math.min(ctrl.length - 2, Math.floor(u));
+        const t = u - i;
+        const [a, b, c, d] = [P[i], P[i + 1], P[i + 2], P[i + 3]];
+        const f = (q) => 0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - 3 * c[q] + d[q] - a[q]) * t * t * t);
+        out.push(v3(f('x'), f('y'), f('z')));
+      }
+      return out;
+    };
+    const cordPts = fall(SASH.cord);
     const pc = B.panel();
-    B.set({ slot: 4, ink: pc }, hip);
-    B.loft(cord, { segs: 5, path: true, capA: true, paint: (q) => ({ ink: pc + (q.i % 2) }) });
+    B.set({ slot: 4, ink: pc }, legL);
+    B.loft(cordPts.map((c, k) => ({ c, r: 0.0078 * (1 + 0.16 * Math.cos(k * Math.PI)) })), { segs: 5, path: true, capA: true, paint: (q) => ({ ink: pc + (q.i % 2) }) });
     B.panel();
-    const e0 = cordAt(1);
-    const eD = cordAt(1).sub(cordAt(0.9)).normalize();
+    const e0 = cordPts[cordPts.length - 1];
+    const eD = e0.clone().sub(cordPts[cordPts.length - 2]).normalize();
     B.set({ slot: 4, ink: B.panel() });
-    B.loft([{ c: e0, r: 0.011 }, { c: e0.clone().addScaledVector(eD, 0.022), r: 0.017 }, { c: e0.clone().addScaledVector(eD, 0.075), r: 0.006 }], { segs: 6, path: true, capB: true });
-    const sp = torsoAt(rings, 0.868, 1.9, 0.03);
-    const sashAt = sweep(sp, 0.56, 0.26, [0.96, -0.28], 0.1);
-    const sash = [];
-    for (let k = 0; k <= 14; k++) {
-      const t = k / 14;
-      sash.push({ c: sashAt(t), r: [0.003, 0.0125 * (t > 0.86 ? lerp(1, 0.25, (t - 0.86) / 0.14) : 1)], f: [0, 1, 0.2] });
-    }
-    B.set({ slot: 6, ink: B.panel() }, hip);
-    B.loft(sash, { segs: 6, path: true, capA: true, capB: true });
+    B.loft([{ c: e0, r: 0.0095 }, { c: e0.clone().addScaledVector(eD, 0.014), r: 0.0135 }, { c: e0.clone().addScaledVector(eD, 0.046), r: 0.005 }], { segs: 6, path: true, capB: true });
+    const sashPts = fall(SASH.tail);
+    const face = v3(Math.sin(SASH.tail.turn), 0, -Math.cos(SASH.tail.turn)); // the ribbon's flat side looks out from the leg
+    B.set({ slot: 6, ink: B.panel() }, legL);
+    B.loft(sashPts.map((c, k) => ({ c, r: [0.0092 * (k > 15 ? lerp(1, 0.3, (k - 15) / 3) : 1), 0.0024], f: face })), { segs: 6, path: true, capA: true, capB: true });
     return B;
   },
 };

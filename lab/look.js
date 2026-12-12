@@ -2,7 +2,7 @@
 // own sheet, glowing eyes on the visor screens, and ink lines.
 // Own GLSL for WebGL and own numbers throughout.
 import * as THREE from 'three';
-import { drawSheet, SHEET } from './prints.js?v=11';
+import { drawSheet, SHEET } from './prints.js?v=12';
 
 export const EYE_STYLES = ['off', 'dot', 'bar', 'slit', 'square', 'tall', 'ring', 'happy', 'sleepy', 'cross'];
 export const BLINK_EVERY = 3.5; // seconds between blinks

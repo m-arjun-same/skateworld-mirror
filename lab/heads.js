@@ -2,8 +2,8 @@
 // with a neck that reaches down into the collar, and a screen for the eyes.
 // Slots: 0 shell, 1 second, 2 accent, 3 dark, 4 screen, 5 metal, 6 neck.
 import * as THREE from 'three';
-import { Build, chain, rigid, lerp } from './kit.js?v=11';
-import { disc, cell } from './body.js?v=11';
+import { Build, chain, rigid, lerp } from './kit.js?v=12';
+import { disc, cell } from './body.js?v=12';
 
 const SLOTS = ['shell', 'second', 'accent', 'dark', 'screen', 'metal', 'neck'];
 const ZC = -0.01; // helmet centre line, a little behind the neck
@@ -436,19 +436,55 @@ const hair = head(
 // bows out from the straight line. face: the way its broad side looks
 // (default: away from the middle of the head).
 const TUFT = [0.82, 1, 0.96, 0.8, 0.56, 0.3, 0.05];
+const SHARP = [0.74, 1, 0.9, 0.7, 0.46, 0.23, 0.04]; // a more pointed one
 function tuft(B, base, tip, w, o = {}) {
   const mid = new THREE.Vector3(0, 1.37, ZC);
   const out = o.face ? o.face.clone().normalize() : base.clone().lerp(tip, 0.4).sub(mid).normalize();
   const ctrl = base.clone().lerp(tip, 0.5).addScaledVector(o.bow || out, o.bend === undefined ? 0.03 : o.bend);
   const flat = o.flat || 0.56;
-  const rings = TUFT.map((k, i) => {
-    const t = i / (TUFT.length - 1);
+  const shape = o.sharp ? SHARP : TUFT;
+  const rings = shape.map((k, i) => {
+    const t = i / (shape.length - 1);
     const c = base.clone().multiplyScalar((1 - t) * (1 - t)).addScaledVector(ctrl, 2 * t * (1 - t)).addScaledVector(tip, t * t);
     return { c, r: [w * 0.5 * k, Math.max(0.004, w * 0.5 * flat * k)], f: out, n: 3 };
   });
   B.set({ slot: o.slot === undefined ? 1 : o.slot, ink: B.panel() });
   B.loft(rings, { segs: 8, path: true, capA: true, capB: true });
 }
+// The swordsman's hair. Angles: 0 front, + to the rider's left, pi behind.
+export const SPIKES = [
+  // back: the big mass, long points going back and up
+  [1.405, Math.PI + 0.22, 0.23, 0.125, 1, 0.34, -0.05],
+  [1.455, Math.PI - 0.55, 0.19, 0.115, 1, 0.55, 0.12],
+  [1.445, -(Math.PI - 0.7), 0.22, 0.115, 1, 0.36, -0.25],
+  [1.365, Math.PI + 0.5, 0.15, 0.1, 1, 0.0, -0.2],
+  [1.38, Math.PI - 0.95, 0.11, 0.095, 0.9, 0.12, 0.6],
+  [1.425, Math.PI - 0.1, 0.16, 0.11, 1, 0.75, 0.0],
+  // sides: lying back along the head, the right one long, the left one short
+  [1.41, -1.8, 0.17, 0.095, 0.5, 0.2, -1.0],
+  [1.432, 2.0, 0.115, 0.09, 0.45, 0.38, 0.95],
+  [1.385, -2.25, 0.14, 0.09, 0.8, -0.05, -0.6],
+  // upper: swept back from the temples
+  [1.47, -1.15, 0.13, 0.085, 0.25, 0.55, -1.0],
+  [1.476, 1.4, 0.095, 0.08, 0.25, 0.5, 1.0],
+  [1.48, -2.3, 0.2, 0.105, 0.7, 0.9, -0.1],
+  [1.484, 2.55, 0.14, 0.1, 0.75, 0.75, 0.25],
+  // crown: over the top and back
+  [1.495, -0.4, 0.12, 0.09, 0.1, 0.7, -1.0],
+  [1.496, Math.PI + 0.6, 0.19, 0.11, 0.65, 1.0, 0],
+  [1.497, 1.0, 0.1, 0.085, 0.15, 0.8, 0.8],
+  [1.5, 0.1, 0.085, 0.08, 0.3, 1.0, -0.3],
+];
+// [root angle, tip angle, tip height, width]
+export const FRINGE = [
+  [-0.86, -0.98, 1.414, 0.07],
+  [-0.5, -0.56, 1.392, 0.094],
+  [-0.14, -0.1, 1.372, 0.074],
+  [0.2, 0.12, 1.4, 0.09],
+  [0.56, 0.5, 1.388, 0.07],
+  [0.9, 0.96, 1.42, 0.062],
+];
+export const TAIL = { y: 1.262, a: Math.PI - 0.42, way: [0.86, -0.06, -0.5], len: 0.132 };
 const spiky = head(
   'Spiky hair (human)',
   {
@@ -492,39 +528,33 @@ const spiky = head(
       const dir = outAt(y, a).multiplyScalar(outK).addScaledVector(up, upK).addScaledVector(around(a), roundK).normalize();
       tuft(B, base, base.clone().addScaledVector(dir, len), w, o);
     };
-    // low row: three broad tufts at the nape and behind the ears, pointing out and a little down
-    grow(1.345, Math.PI, 0.11, 0.13, 1, 0.3);
-    for (const s of [-1, 1]) grow(1.35, Math.PI - s * 0.95, 0.15, 0.125, 1, 0.08, -s * 0.2);
-    // middle row: four big tufts, swept back and outwards (the widest part of the silhouette)
-    for (const s of [-1, 1]) {
-      grow(1.4, s * 1.55, 0.17, 0.13, 1, 0.16, s * 0.42);
-      grow(1.415, s * 2.5, 0.16, 0.135, 1, 0.3, s * 0.15);
-    }
-    // upper row: four tufts standing up and out
-    for (const s of [-1, 1]) {
-      grow(1.462, s * 1.0, 0.14, 0.115, 0.75, 0.62, s * 0.5);
-      grow(1.47, s * 2.15, 0.15, 0.12, 0.7, 0.75, s * 0.1);
-    }
-    // crown: two thick tufts over the top, swept back
-    grow(1.492, 0.5, 0.12, 0.12, 0.25, 0.8, 0.9);
-    grow(1.494, Math.PI + 0.35, 0.14, 0.125, 0.75, 0.8, 0);
-    // the cowlick: one tall tuft standing well clear of the rest, curling forward
-    tuft(B, new THREE.Vector3(0.004, 1.492, -0.012), new THREE.Vector3(0.062, 1.648, 0.04), 0.056, { flat: 0.62, bend: 0.055, bow: new THREE.Vector3(-0.5, 0.4, -0.75).normalize(), face: new THREE.Vector3(0.3, 0, 1) });
-    // fringe: five broad pointed locks over the brow; the middle one dips between the brows
-    const tips = [1.404, 1.392, 1.374, 1.39, 1.402];
-    for (let k = 0; k < 5; k++) {
-      const a = (k - 2) * 0.37;
-      tuft(B, skull(1.484, a * 0.9, 0.016), skull(tips[k], a + 0.1, 0.02), 0.092, { flat: 0.34, bend: 0.024 });
-    }
-    // locks in front of the ears
-    for (const s of [-1, 1]) tuft(B, skull(1.45, s * 1.22, 0.014), skull(1.292, s * 1.12, 0.014), 0.06, { flat: 0.4, bend: 0.014 });
-    // the tail: tied low at the nape, a thick brush standing out behind and to the
-    // rider's left, past the collar, so it shows beside the neck from either front quarter
-    const p0 = skull(1.266, Math.PI - 0.5, 0.004);
-    const way = new THREE.Vector3(0.72, 0.04, -0.69).normalize();
+    // The tufts are placed one by one and not mirrored: swept back and to the sides in different
+    // lengths and angles, the biggest at the back and crown, few standing straight out sideways.
+    // [height, angle, length, width, out, up, round, thickness]
+    for (const [y, a, len, w, outK, upK, roundK, flat] of SPIKES) grow(y, a, len, w, outK, upK, roundK, { sharp: true, flat: flat || 0.5 });
+    // the cowlick: one thin strand standing clear of the rest, curving over forwards at its tip
+    tuft(B, new THREE.Vector3(-0.012, 1.497, -0.02), new THREE.Vector3(0.03, 1.628, 0.036), 0.03, { flat: 0.7, bend: 0.06, bow: new THREE.Vector3(-0.45, 0.45, -0.77).normalize(), face: new THREE.Vector3(0.3, 0, 1) });
+    // fringe: pointed locks of uneven length and width over the brow, swept a little to the rider's
+    // right; they stop above the eyes, only the one between the brows comes lower
+    for (const [a0, a1, tipY, w] of FRINGE) tuft(B, skull(1.484, a0, 0.016), skull(tipY, a1, 0.02), w, { flat: 0.34, bend: 0.024 });
+    // locks in front of the ears, the left one shorter
+    tuft(B, skull(1.45, 1.22, 0.014), skull(1.318, 1.14, 0.014), 0.052, { flat: 0.4, bend: 0.014 });
+    tuft(B, skull(1.45, -1.22, 0.014), skull(1.288, -1.1, 0.014), 0.06, { flat: 0.4, bend: 0.014 });
+    // the tail: a separate bundle tied low at the nape, under the hair mass, standing out behind and
+    // well to the rider's left so it shows beside the neck from the front; a tie round its root
+    const p0 = skull(TAIL.y, TAIL.a, 0.002);
+    const way = new THREE.Vector3(...TAIL.way).normalize();
+    const at = (d, lift = 0) => p0.clone().addScaledVector(way, d).add(new THREE.Vector3(0, lift, 0));
+    B.set({ slot: 1, ink: B.panel() });
+    B.loft([{ c: at(-0.02), r: 0.02 }, { c: at(0.02), r: 0.021 }], { segs: 8, path: true, capA: true, capB: true });
     B.set({ slot: 2, ink: B.panel() });
-    B.loft([{ c: p0.clone().addScaledVector(way, -0.014), r: 0.03 }, { c: p0.clone().addScaledVector(way, 0.026), r: 0.03 }], { segs: 10, path: true, capA: true, capB: true });
-    tuft(B, p0.clone().addScaledVector(way, 0.018), p0.clone().addScaledVector(way, 0.215).add(new THREE.Vector3(0.012, 0.03, 0)), 0.115, { flat: 0.8, bend: 0.034, bow: new THREE.Vector3(0, -1, 0), face: new THREE.Vector3(0, 1, 0) });
+    B.loft([{ c: at(0.012), r: 0.0245 }, { c: at(0.022), r: 0.027 }, { c: at(0.034), r: 0.0245 }], { segs: 10, path: true, capA: true, capB: true });
+    const side = new THREE.Vector3(-way.z, 0, way.x).normalize();
+    const tailTuft = (d, w, sideK, lift, bend) =>
+      tuft(B, at(0.026), at(0.03 + d, lift).addScaledVector(side, sideK), w, { flat: 0.72, bend, bow: new THREE.Vector3(0, -1, 0), face: new THREE.Vector3(0, 1, 0) });
+    tailTuft(TAIL.len, 0.074, 0, 0.004, 0.02);
+    tailTuft(TAIL.len * 0.8, 0.052, 0.036, 0.03, 0.012);
+    tailTuft(TAIL.len * 0.72, 0.05, -0.032, -0.018, 0.016);
   },
   { neckR: 0.044, human: true, skin: [0, 6] },
 );

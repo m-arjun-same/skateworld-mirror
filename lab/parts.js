@@ -1,9 +1,9 @@
 // The kit list: every piece that can be worn, with its colourways.
 // All of it is our own; nothing here comes from the mirrored game.
-import { makeTop, makeBottom, makeShoe, cell } from './body.js?v=11';
-import { HEADS } from './heads.js?v=11';
-import { EXTRAS, DECKS } from './extras.js?v=11';
-import { wrapTunic, balloon, RONIN_EXTRAS } from './ronin.js?v=11';
+import { makeTop, makeBottom, makeShoe, cell } from './body.js?v=12';
+import { HEADS } from './heads.js?v=12';
+import { EXTRAS, DECKS } from './extras.js?v=12';
+import { wrapTunic, balloon, RONIN_EXTRAS } from './ronin.js?v=12';
 
 const ROBOT = '#9aa3b5';
 const JOINT = '#5b6275';
@@ -175,9 +175,10 @@ const FEET = [
       Brown: ['#7a5a3a', '#e9d7b0', '#e9d7b0', '#5a4028', '#f4f1ea', '#2b2016'],
     },
   }),
-  // soft ankle boots: turned-over top, pointed toe, a strap at the ankle; no sock, the bare shin runs down into it
+  // soft ankle boots: turned-over top, pointed toe, a strap at the ankle; no sock, the bare shin runs down into it.
+  // Its own proportions: a shorter toe and heel and a closer shell than the other shoes.
   makeShoe({
-    name: 'Ankle boots', height: 'high', top: 0.215, fold: true, pointed: true, sole: 0.02, laces: false, sock: false, stripe: false, toeCap: false, strap: true, strapY: 0.14, collarSlot: 0, width: 0.052, skin: [5],
+    name: 'Ankle boots', height: 'high', top: 0.215, fold: true, pointed: true, sole: 0.02, laces: false, sock: false, stripe: false, toeCap: false, strap: true, strapY: 0.14, collarSlot: 0, width: 0.05, toe: 0.76, heel: 0.88, slim: 0.86, collarSlim: 0.95, skin: [5],
     ways: {
       Slate: ['#353c4a', '#2a303c', '#1f232b', '#6b4630', '#8a6a4a', '#f0c8a8'],
       Brown: ['#6b4630', '#523524', '#2b2016', '#2b2016', '#b08a55', '#e8b98f'],
