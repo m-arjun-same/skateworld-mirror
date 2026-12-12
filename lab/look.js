@@ -2,7 +2,7 @@
 // own sheet, glowing eyes on the visor screens, and ink lines.
 // Own GLSL for WebGL and own numbers throughout.
 import * as THREE from 'three';
-import { drawSheet, SHEET } from './prints.js?v=9';
+import { drawSheet, SHEET } from './prints.js?v=10';
 
 export const EYE_STYLES = ['off', 'dot', 'bar', 'slit', 'square', 'tall', 'ring', 'happy', 'sleepy', 'cross'];
 export const BLINK_EVERY = 3.5; // seconds between blinks
@@ -194,6 +194,42 @@ vec3 drawFace(vec3 skin, vec2 f, float shut) {
   return col;
 }
 
+// The stern face: thick brows slanting down to the nose, narrow dark eyes
+// under a straight lid, a small frown. Same measures as drawFace.
+vec3 drawStern(vec3 skin, vec2 f, float shut) {
+  // (these are working-space values: they come out lighter on screen, so they are set darker than drawFace's)
+  vec3 dark = vec3(0.018, 0.016, 0.024);
+  vec3 col = skin;
+  float ax = abs(f.x);
+  float open = max(1.0 - shut, 0.0);
+  // e: measured from the middle of this eye, x pointing away from the nose
+  vec2 e = vec2(ax - 0.044, f.y);
+  // the lid line: lower at the nose end, higher at the outer end
+  float lidY = 0.006 + e.x * 0.36;
+  // brows: thick, inner end low
+  col = mix(col, dark, fillOf(stroke(vec2(ax, f.y), vec2(0.017, 0.024), vec2(0.07, 0.047), 0.0052)));
+  if (open > 0.12) {
+    // the white: an almond, cut flat along the lid line
+    float almond = max(oval(e, vec2(0.024, 0.017 * open)), e.y - lidY * open);
+    float white = fillOf(almond);
+    col = mix(col, vec3(0.97, 0.96, 0.94), white);
+    col = mix(col, vec3(0.045, 0.028, 0.022), white * fillOf(oval(e - vec2(-0.002, 0.0), vec2(0.0115, 0.0135))));
+    col = mix(col, vec3(0.004, 0.004, 0.006), white * fillOf(length(e - vec2(-0.002, 0.0)) - 0.0062));
+    col = mix(col, vec3(1.0), white * fillOf(length(e - vec2(0.0035, 0.0045 * open)) - 0.0026));
+    // heavy upper lid along the cut, and a thin lower line
+    col = mix(col, dark, fillOf(stroke(e, vec2(-0.025, (0.006 - 0.025 * 0.36) * open - 0.001), vec2(0.027, (0.006 + 0.027 * 0.36) * open), 0.0034)));
+    col = mix(col, dark, 0.7 * fillOf(max(abs(oval(e, vec2(0.024, 0.017 * open))) - 0.0009, e.y + 0.004)));
+  } else {
+    col = mix(col, dark, fillOf(stroke(e, vec2(-0.024, -0.004), vec2(0.026, 0.002), 0.003)));
+  }
+  // nose, and a small frown: the top of a circle whose middle is below the mouth
+  col = mix(col, vec3(0.5, 0.29, 0.19), fillOf(stroke(f, vec2(0.0, -0.03), vec2(0.0036, -0.04), 0.0016)));
+  float frown = max(abs(length(f - vec2(0.0, -0.085)) - 0.026) - 0.0019, -(f.y + 0.0635));
+  col = mix(col, dark, fillOf(frown));
+  col = mix(col, vec3(0.5, 0.29, 0.19), 0.6 * fillOf(stroke(f, vec2(-0.006, -0.071), vec2(0.006, -0.071), 0.0011)));
+  return col;
+}
+
 void main() {
   vec3 base = vColor;
   // how far shut the eyes are: 0 open, 1 shut
@@ -205,7 +241,8 @@ void main() {
     base = mix(base, print.rgb, print.a);
   }
   // the human face is drawn right here, so it needs no print
-  if (vScreen > 1.5) base = drawFace(base, vFace, shut);
+  if (vScreen > 2.5) base = drawStern(base, vFace, shut);
+  else if (vScreen > 1.5) base = drawFace(base, vFace, shut);
 
   vec3 glow = vec3(0.0);
   float lamp = 0.0;

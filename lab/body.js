@@ -1,7 +1,7 @@
 // Tops (with arms and hands), bottoms and shoes. Own shapes, built with the
 // kit onto the kept skeleton's rest pose. The rider faces +Z, left is +X.
 import * as THREE from 'three';
-import { Build, chain, rigid, sides, mixed, lerp } from './kit.js?v=9';
+import { Build, chain, rigid, sides, mixed, lerp } from './kit.js?v=10';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const smooth = (a, b, x) => {
@@ -190,7 +190,7 @@ export function makeTop(spec) {
           if (spec.yoke && y > 1.085) Object.assign(out, { slot: spec.yokeSlot ?? 1, ink: pYoke });
           if (spec.panels === 'chest' && y > 0.96 && y < 1.085 && a > 0.25 && a < 1.25) Object.assign(out, { slot: 1, ink: q.a > 0 ? pPanelL : pPanelR });
           if (spec.panels === 'side' && a > 1.2 && a < 2.0 && y < 1.07) Object.assign(out, { slot: 1, ink: q.a > 0 ? pPanelL : pPanelR });
-          if (spec.front === 'pocket' && y > hem + 0.045 && y < hem + 0.15 && a < 0.95) Object.assign(out, { ink: pPocket });
+          if (spec.front === 'pocket' && y > hem + 0.045 && y < hem + (spec.pocketTop || 0.15) && a < 0.95) Object.assign(out, { ink: pPocket });
           if (spec.front === 'pockets2' && y > hem + 0.04 && y < hem + 0.12 && a > 0.35 && a < 1.1) Object.assign(out, { ink: q.a > 0 ? pPanelL + 20 : pPanelR + 20 });
           if (pr && y > pr.y[0] && y < pr.y[1] && q.a > pr.a[0] && q.a < pr.a[1]) Object.assign(out, { uvfn: frontPrint(pr.cell, pr.x[0], pr.x[1], pr.y[0], pr.y[1]), pcell: pr.cell });
           return out;
@@ -222,8 +222,9 @@ export function makeTop(spec) {
       if (spec.drawstrings) {
         for (const sx of [-1, 1]) {
           B.set({ slot: 2, ink: B.panel() });
-          const a = torsoAt(rings, 1.12, sx * 0.3, 0.006);
-          const b = torsoAt(rings, 1.0, sx * 0.24, 0.008);
+          const ds = spec.drawstrings === true ? { a: [0.3, 0.24], y: 1.0 } : spec.drawstrings;
+          const a = torsoAt(rings, 1.12, sx * ds.a[0], 0.006);
+          const b = torsoAt(rings, ds.y, sx * ds.a[1], 0.008);
           B.loft([{ c: a, r: 0.006 }, { c: b, r: 0.006 }], { segs: 6, path: true });
           B.set({ slot: 5, ink: B.panel() });
           B.loft([{ c: b.clone().add(v3(0, 0.004, 0)), r: 0.0085 }, { c: b.clone().add(v3(0, -0.022, 0.001)), r: 0.0075 }], { segs: 6, path: true, capA: true, capB: true });
@@ -239,18 +240,23 @@ export function makeTop(spec) {
         const p = torsoAt(rings, y, a, 0.004);
         const nrm = torsoAt(rings, y, a, 0.03).sub(p).normalize();
         const u = v3(0, 1, 0).cross(nrm).normalize();
-        const w = 0.042;
-        const h = 0.027;
+        const w = 0.05;
+        const h = 0.032;
         const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-        B.set({ slot: 2, ink: B.panel() }); // border, in the trim colour
-        B.prism(rect(-w, -h, w, h), { at: p, u, v: [0, 1, 0], d: 0.008, d0: -0.003, bevel: 0.002 });
-        B.set({ slot: 3, ink: B.panel() }); // dark plate
-        B.prism(rect(-w + 0.007, -h + 0.007, w - 0.007, h - 0.007), { at: p.clone().addScaledVector(nrm, 0.005), u, v: [0, 1, 0], d: 0.004, d0: 0 });
-        B.set({ slot: 0, ink: B.panel() }); // three slanted bars in the main colour
+        // Version 9 showed only a black plate in a real browser: the frame
+        // was 7 mm wide and the bars 13 mm, and the ink lines round every
+        // panel covered them. Now the whole badge is one ink panel (one line
+        // round it, none inside), the frame is 11 mm wide, and each layer is
+        // a solid slab standing 3 mm and more clear of the one below.
+        const pBadge = B.panel();
+        B.set({ slot: 2, ink: pBadge }); // border, in the trim colour
+        B.prism(rect(-w, -h, w, h), { at: p, u, v: [0, 1, 0], d: 0.012, d0: -0.004, bevel: 0.002 });
+        B.set({ slot: 3, ink: pBadge }); // dark plate
+        B.prism(rect(-w + 0.011, -h + 0.011, w - 0.011, h - 0.011), { at: p, u, v: [0, 1, 0], d: 0.0115, d0: 0 });
+        B.set({ slot: 0, ink: pBadge }); // three slanted bars in the main colour
         for (let k = 0; k < 3; k++) {
-          const x = -0.03 + k * 0.018;
-          B.prism([[x, -0.014], [x + 0.013, -0.014], [x + 0.024, 0.014], [x + 0.011, 0.014]], { at: p.clone().addScaledVector(nrm, 0.009), u, v: [0, 1, 0], d: 0.003, d0: 0 });
-          B.set({ ink: B.panel() });
+          const x = -0.031 + k * 0.019;
+          B.prism([[x, -0.015], [x + 0.012, -0.015], [x + 0.024, 0.015], [x + 0.012, 0.015]], { at: p, u, v: [0, 1, 0], d: 0.0155, d0: 0 });
         }
       }
 
@@ -534,8 +540,8 @@ export function makeShoe(spec) {
         for (let k = 0; k < N; k++) {
           const a = (k / N) * Math.PI * 2;
           const cz = Math.cos(a);
-          const z = cz >= 0 ? cz * 0.172 : cz * 0.128;
-          const wide = w * (1.06 + 0.1 * smooth(-0.2, 0.6, cz)) * (spec.chunky ? 1.08 : 1);
+          const z = cz >= 0 ? cz * (spec.pointed ? 0.2 : 0.172) : cz * 0.128;
+          const wide = w * (1.06 + 0.1 * smooth(-0.2, 0.6, cz)) * (spec.chunky ? 1.08 : 1) * (spec.pointed ? 1 - 0.5 * smooth(0.55, 1, cz) : 1);
           outline.push([z, Math.sign(Math.sin(a)) * Math.pow(Math.abs(Math.sin(a)), 0.65) * wide]);
         }
         B.set({ slot: 2, ink: B.panel() }, foot);
@@ -553,6 +559,7 @@ export function makeShoe(spec) {
           [-0.122, w * 0.62, 0.05], [-0.112, w * 0.86, 0.088 + hi], [-0.07, w * 0.96, 0.1 + hi], [-0.02, w * 1.0, 0.094 + hi], [0.03, w * 1.04, 0.07],
           [0.08, w * 1.08, 0.05 + (spec.toeBox || 0)], [0.125, w * 1.02, 0.04 + (spec.toeBox || 0)], [0.155, w * 0.82, 0.03 + (spec.toeBox || 0) * 0.8], [0.168, w * 0.5, 0.016],
         ];
+        if (spec.pointed) U.splice(6, 3, [0.125, w * 0.94, 0.038], [0.16, w * 0.66, 0.03], [0.185, w * 0.38, 0.022], [0.197, w * 0.16, 0.012]);
         B.set({ slot: 0, ink: pU }, foot);
         B.loft(
           U.map(([z, half, up]) => ({ c: [x, st + 0.012, z], r: [half, up, 0.014], n: 2.6 })),
@@ -573,7 +580,8 @@ export function makeShoe(spec) {
         );
         for (let i = 0; i < 10; i++) B.panel();
         // collar round the ankle, and the sock or cuff inside it
-        const top = spec.height === 'low' ? 0.165 : spec.height === 'boot' ? 0.29 : 0.235;
+        const top = spec.top || (spec.height === 'low' ? 0.165 : spec.height === 'boot' ? 0.29 : 0.235);
+        const fold = spec.fold ? 1.14 : 1; // a soft top turned over
         const cz = A.z + 0.004;
         const pC = B.panel();
         B.set({ slot: 0, ink: pC }, rigid(`foot${S}`));
@@ -581,15 +589,15 @@ export function makeShoe(spec) {
           { c: [x, st + 0.04, cz + 0.012], r: [w * 0.9, 0.07, 0.058], n: 2.4 },
           { c: [x, 0.13, cz + 0.004], r: [w * 0.9, 0.062, 0.054], n: 2.4 },
           { c: [x, top - 0.03, cz], r: [w * 0.94, 0.06, 0.056], n: 2.4 },
-          { c: [x, top - 0.012, cz], r: [w * 1.0, 0.064, 0.06], n: 2.4 },
-          { c: [x, top, cz], r: [w * 0.96, 0.06, 0.057], n: 2.4 },
+          { c: [x, top - 0.012, cz], r: [w * 1.0 * fold, 0.064 * fold, 0.06 * fold], n: 2.4 },
+          { c: [x, top, cz], r: [w * 0.96 * fold, 0.06 * fold, 0.057 * fold], n: 2.4 },
           { c: [x, top + 0.002, cz], r: [w * 0.8, 0.05, 0.046], n: 2.4 },
         ];
         B.loft(col, { segs: 14, paint: (q) => (q.i >= 2 ? { slot: spec.collarSlot ?? 1, ink: pC + 1 } : spec.height === 'boot' && q.i === 1 && Math.abs(q.a) > 2.3 ? { slot: 3, ink: pC + 2 } : null) });
         B.panel();
         B.panel();
         B.set({ slot: 5, ink: B.panel() });
-        B.loft(
+        if (spec.sock !== false) B.loft(
           [
             { c: [x, top - 0.01, cz], r: [w * 0.8, 0.048, 0.046], n: 2.2 },
             { c: [x, top + 0.05, cz - 0.004], r: [w * 0.78, 0.046, 0.046], n: 2.2 },
@@ -621,9 +629,10 @@ export function makeShoe(spec) {
         }
         if (spec.strap) {
           B.set({ slot: 3, ink: B.panel() }, rigid(`foot${S}`));
-          B.loft([{ c: [x, 0.165, cz], r: [w * 1.02, 0.068, 0.062], n: 2.4 }, { c: [x, 0.195, cz], r: [w * 1.02, 0.066, 0.061], n: 2.4 }], { segs: 14 });
+          const sy = spec.strapY || 0.165;
+          B.loft([{ c: [x, sy, cz], r: [w * 1.02, 0.068, 0.062], n: 2.4 }, { c: [x, sy + 0.03, cz], r: [w * 1.02, 0.066, 0.061], n: 2.4 }], { segs: 14 });
           B.set({ slot: 4, ink: B.panel() });
-          B.rbox([x + w * 0.9, 0.18, cz + 0.02], [0.012, 0.026, 0.03], { n: 4 });
+          B.rbox([x + w * 0.9, sy + 0.015, cz + 0.02], [0.012, 0.026, 0.03], { n: 4 });
         }
         if (spec.heelTab) {
           B.set({ slot: 3, ink: B.panel() }, rigid(`foot${S}`));

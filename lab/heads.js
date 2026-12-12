@@ -2,8 +2,8 @@
 // with a neck that reaches down into the collar, and a screen for the eyes.
 // Slots: 0 shell, 1 second, 2 accent, 3 dark, 4 screen, 5 metal, 6 neck.
 import * as THREE from 'three';
-import { Build, chain, rigid, lerp } from './kit.js?v=9';
-import { disc, cell } from './body.js?v=9';
+import { Build, chain, rigid, lerp } from './kit.js?v=10';
+import { disc, cell } from './body.js?v=10';
 
 const SLOTS = ['shell', 'second', 'accent', 'dark', 'screen', 'metal', 'neck'];
 const ZC = -0.01; // helmet centre line, a little behind the neck
@@ -429,5 +429,94 @@ const hair = head(
   { neckR: 0.044, human: true },
 );
 
-export const HEADS = [pilot, cat, facet, dome, block, fin, hair];
+// ---------- Spiky hair: a stern youth, hair in spikes, a short tail tied at the nape ----------
+// One spike: round at the root, bending a little, down to a point.
+const SPIKE = [1, 0.9, 0.68, 0.4, 0.06];
+function spike(B, base, tip, w, bend = 0.02, flat = 0.6) {
+  const mid = new THREE.Vector3(0, 1.36, ZC);
+  const out = base.clone().lerp(tip, 0.5).sub(mid).normalize();
+  const ctrl = base.clone().lerp(tip, 0.5).addScaledVector(out, bend);
+  const rings = SPIKE.map((k, i) => {
+    const t = i / (SPIKE.length - 1);
+    const c = base.clone().multiplyScalar((1 - t) * (1 - t)).addScaledVector(ctrl, 2 * t * (1 - t)).addScaledVector(tip, t * t);
+    return { c, r: [w * 0.5 * k, Math.max(0.003, w * 0.5 * flat * k)], f: out, n: 2.3 };
+  });
+  B.set({ slot: 1, ink: B.panel() });
+  B.loft(rings, { segs: 6, path: true, capA: true, capB: true });
+}
+// the same wobble every time: a number in -1..1 from a counter
+const wob = (k) => Math.sin(k * 12.9898) * Math.cos(k * 4.1414 + 1.3);
+const spiky = head(
+  'Spiky hair (human)',
+  {
+    Charcoal: ['#f0c8a8', '#34343c', '#8a2f33', '#23202a', '#f0c8a8', '#3a3550', '#f0c8a8'],
+    Brown: ['#e8b98f', '#5a3a26', '#e9d7b0', '#23202a', '#e8b98f', '#3a3550', '#e8b98f'],
+    White: ['#c98f6a', '#e3e6ee', '#3b4f66', '#23202a', '#c98f6a', '#9aa4c2', '#c98f6a'],
+  },
+  null,
+  (B) => {
+    const rings = shellRings(HUMAN.map((r) => [...r, 2.25]), ZC);
+    const pFace = B.panel();
+    // the stern face is drawn by the look's shader on these quads (screen kind 3)
+    B.loft(rings, { segs: 24, capB: true, paint: (q) => (Math.abs(q.a) < 1.05 && q.i >= 1 && q.i <= 6 ? { ink: pFace, scr: 3, face: face(1.324) } : null) });
+    // ears, in the skin colour
+    B.mirror(() => {
+      B.set({ slot: 0, ink: B.panel() });
+      B.loft([{ c: [0.112, 1.305, -0.02], r: [0.012, 0.014] }, { c: [0.128, 1.336, -0.026], r: [0.012, 0.023] }, { c: [0.123, 1.368, -0.03], r: [0.008, 0.014] }], { segs: 6, path: true, ref: [0, 0, 1], capA: true, capB: true });
+    });
+    // a close cap of hair over the top and back
+    B.set({ slot: 1, ink: B.panel() });
+    const cap = rings.slice(3).map((r) => ({ c: [0, r.y + 0.006, ZC - 0.004], r: [r.r[0] + 0.012, r.r[1] + 0.01, r.r[2] + 0.016], n: 2.25, y: r.y }));
+    B.loft(cap, { segs: 24, capB: true, paint: (q) => (cap[q.i].y < 1.41 && Math.abs(q.a) < 1.5 ? { skip: true } : null) });
+    const up = new THREE.Vector3(0, 1, 0);
+    const outAt = (y, a) => skull(y, a, 0.05).sub(skull(y, a, 0)).normalize();
+    let n = 0;
+    // three staggered rows of spikes round the sides and back, pointing out and up
+    for (const [y, count, len, lift] of [[1.335, 7, 0.085, 0.1], [1.39, 8, 0.1, 0.35], [1.445, 8, 0.105, 0.65]]) {
+      for (let k = 0; k < count; k++) {
+        n++;
+        const a = lerp(1.25, Math.PI * 2 - 1.25, (k + (y === 1.39 ? 0.5 : 0)) / count) + wob(n) * 0.08;
+        const dir = outAt(y, a).addScaledVector(up, lift + wob(n + 40) * 0.15).normalize();
+        const base = skull(y, a, 0.006);
+        spike(B, base, base.clone().addScaledVector(dir, len * (1 + wob(n + 80) * 0.22)), 0.05, 0.016);
+      }
+    }
+    // the crown: spikes standing up and falling outwards
+    for (let k = 0; k < 7; k++) {
+      n++;
+      const a = (k / 7) * Math.PI * 2 + 0.3;
+      const base = skull(1.49, a, 0.0);
+      const dir = outAt(1.47, a).multiplyScalar(0.75).addScaledVector(up, 0.8).normalize();
+      spike(B, base, base.clone().addScaledVector(dir, 0.085 * (1 + wob(n) * 0.25)), 0.046, 0.014);
+    }
+    // the cowlick: one tall thin tuft, curling forward
+    spike(B, new THREE.Vector3(0.004, 1.5, -0.02), new THREE.Vector3(0.03, 1.625, 0.012), 0.022, 0.03, 0.7);
+    spike(B, new THREE.Vector3(-0.012, 1.5, -0.03), new THREE.Vector3(-0.045, 1.585, -0.05), 0.026, 0.02, 0.7);
+    // fringe: jagged points down the forehead, stopping above the brows
+    const tips = [1.398, 1.378, 1.392, 1.37, 1.388, 1.376, 1.4];
+    for (let k = 0; k < 7; k++) {
+      const a = (k - 3) * 0.3;
+      spike(B, skull(1.476, a, 0.012), skull(tips[k], a + 0.07, 0.016), 0.058, 0.022, 0.45);
+    }
+    // locks in front of the ears
+    for (const sx of [-1, 1]) spike(B, skull(1.44, sx * 1.2, 0.01), skull(1.29, sx * 1.14, 0.012), 0.044, 0.016, 0.45);
+    // the tail: tied at the nape, standing out behind and to the left
+    const p0 = skull(1.285, Math.PI - 0.12, -0.004);
+    B.set({ slot: 2, ink: B.panel() });
+    B.loft([{ c: p0, r: 0.02 }, { c: p0.clone().add(new THREE.Vector3(0.006, 0.002, -0.022)), r: 0.02 }], { segs: 8, path: true, capA: true, capB: true });
+    B.set({ slot: 1, ink: B.panel() });
+    B.loft(
+      [
+        { c: p0.clone().add(new THREE.Vector3(0.006, 0.002, -0.02)), r: 0.016 },
+        { c: p0.clone().add(new THREE.Vector3(0.022, 0.006, -0.055)), r: [0.026, 0.022] },
+        { c: p0.clone().add(new THREE.Vector3(0.05, -0.004, -0.095)), r: [0.024, 0.02] },
+        { c: p0.clone().add(new THREE.Vector3(0.085, -0.028, -0.125)), r: 0.004 },
+      ],
+      { segs: 7, path: true, capB: true },
+    );
+  },
+  { neckR: 0.044, human: true },
+);
+
+export const HEADS = [pilot, cat, facet, dome, block, fin, hair, spiky];
 export { disc };

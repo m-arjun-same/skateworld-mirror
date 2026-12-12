@@ -1,8 +1,9 @@
 // The kit list: every piece that can be worn, with its colourways.
 // All of it is our own; nothing here comes from the mirrored game.
-import { makeTop, makeBottom, makeShoe, cell } from './body.js?v=9';
-import { HEADS } from './heads.js?v=9';
-import { EXTRAS, DECKS } from './extras.js?v=9';
+import { makeTop, makeBottom, makeShoe, cell } from './body.js?v=10';
+import { HEADS } from './heads.js?v=10';
+import { EXTRAS, DECKS } from './extras.js?v=10';
+import { wrapTunic, balloon, RONIN_EXTRAS } from './ronin.js?v=10';
 
 const ROBOT = '#9aa3b5';
 const JOINT = '#5b6275';
@@ -21,7 +22,7 @@ const TOPS = [
     },
   }),
   makeTop({
-    name: 'Hoodie', collar: 'hood', front: 'pocket', ribHem: true, drawstrings: true, sleeves: 'long', print: chest(0, 0, 0.1, 0.962, 1.105, 0.95), // a chest-sized graphic, 20 cm by 14 cm
+    name: 'Hoodie', collar: 'hood', front: 'pocket', pocketTop: 0.12, ribHem: true, drawstrings: { a: [0.5, 0.52], y: 1.085 }, sleeves: 'long', print: chest(0, 0, 0.146, 0.899, 1.105, 1.05), // the sun, about 18 cm across, in the middle of the chest; the drawstrings are short and hang either side of it
     ways: {
       Purple: ['#6a3fb5', '#6a3fb5', '#55309a', '#22202a', ROBOT, JOINT, '#22202a'],
       Green: ['#3fae5a', '#3fae5a', '#2f8a46', '#1c2a20', ROBOT, JOINT, '#1c2a20'],
@@ -83,6 +84,7 @@ const TOPS = [
       Maroon: ['#6e2430', '#6e2430', '#f2c230', '#2b1016', '#f0c8a8', '#f0c8a8', '#f4f1ea'],
     },
   }),
+  wrapTunic,
 ];
 
 // main, second, trim/belt, dark, bare limb, joint
@@ -132,6 +134,7 @@ const BOTTOMS = [
       Plum: ['#5a2a6e', '#5a2a6e', '#ff8fb4', '#22102b', ROBOT, JOINT],
     },
   }),
+  balloon,
 ];
 
 // upper, second, sole, stripe, lace, sock
@@ -172,9 +175,18 @@ const FEET = [
       Brown: ['#7a5a3a', '#e9d7b0', '#e9d7b0', '#5a4028', '#f4f1ea', '#2b2016'],
     },
   }),
+  // soft ankle boots: turned-over top, pointed toe, a strap at the ankle; no sock, the bare shin runs down into it
+  makeShoe({
+    name: 'Ankle boots', height: 'high', top: 0.215, fold: true, pointed: true, sole: 0.02, laces: false, sock: false, stripe: false, toeCap: false, strap: true, strapY: 0.14, collarSlot: 0, width: 0.052,
+    ways: {
+      Slate: ['#353c4a', '#2a303c', '#1f232b', '#6b4630', '#8a6a4a', '#f0c8a8'],
+      Brown: ['#6b4630', '#523524', '#2b2016', '#2b2016', '#b08a55', '#e8b98f'],
+      Black: ['#23252b', '#1b1c21', '#15161a', '#8a2f33', '#c8ced6', '#c98f6a'],
+    },
+  }),
 ];
 
-export const KIT = { head: HEADS, top: TOPS, bottom: BOTTOMS, feet: FEET, extra: EXTRAS, deck: DECKS };
+export const KIT = { head: HEADS, top: TOPS, bottom: BOTTOMS, feet: FEET, extra: [...EXTRAS, ...RONIN_EXTRAS], deck: DECKS };
 export const find = (slot, name) => {
   const it = KIT[slot].find((p) => p.name === name);
   if (!it) throw new Error(`no ${slot} called "${name}"`);

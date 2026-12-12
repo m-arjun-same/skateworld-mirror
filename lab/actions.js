@@ -325,6 +325,118 @@ function makeWalk(rest, P = WALK) {
   };
 }
 
+// ---------- PICTURE POSE ----------
+// A still pose to match the swordsman picture: weight on the left leg, the right foot a little forward,
+// the right hand up in front of the right shoulder holding the sword's grip so the blade lies back over
+// that shoulder, the left arm hanging, the head turned to the viewer on the rider's left.
+// Lengths in metres, angles in degrees. Arm values are measured from the shoulder joint, in the chest's turn.
+export const PICTURE = {
+  hip: [0.03, 0.838, 0.0], hipYaw: -5, hipPitch: 1, hipRoll: -3,
+  chestYaw: 2, chestPitch: -3, chestRoll: 2.5,
+  headYaw: 26, headPitch: 5, headRoll: 3,
+  feet: { L: { x: 0.135, z: -0.07, yaw: 40 }, R: { x: -0.15, z: 0.075, yaw: -14 } },
+  sole: 0.146, kneeOut: 0.05,
+  // right arm: where the hand joint is, where the elbow leans, and the way the blade points
+  right: { hand: [-0.16, 0.03, 0.2], pole: [-0.26, -0.2, 0.04], blade: [0.28, 0.32, -0.93] },
+  // left arm: hanging, a little out and forward, elbow leaning back
+  left: { hand: [0.085, -0.378, 0.065], pole: [0.14, -0.2, -0.1] },
+  board: { x: 0.62, z: -0.12 },
+};
+export function makePicture(rest, P = PICTURE) {
+  const rig = makeRig(rest);
+  const thigh = rig.len('Leg_UpperL', 'Leg_LowerL'), shin = rig.len('Leg_LowerL', 'footL');
+  const upper = rig.len('Arm_UpperL', 'Arm_LowerL'), fore = rig.len('Arm_LowerL', 'HandL');
+  const rootW = rig.world(new Map(), 'Root', new Map()), rootInv = rootW.clone().invert(), rootQ = mQuat(rootW);
+  const toLocalQ = (parentWQ, worldQ) => parentWQ.clone().invert().multiply(worldQ);
+  const arc = (a, b) => new Q().setFromUnitVectors(a, b);
+  const loc = new Map();
+  const set = (n, v) => loc.set(n, Object.assign(loc.get(n) || {}, v));
+
+  const hipD = ypr(P.hipYaw, P.hipPitch, P.hipRoll), chestD = ypr(P.chestYaw, P.chestPitch, P.chestRoll);
+  const headD = ypr(P.headYaw, P.headPitch, P.headRoll);
+  const hipWQ = hipD.clone().multiply(rig.restWQ.get('Hip'));
+  set('Hip', { p: new V3(...P.hip).applyMatrix4(rootInv), q: toLocalQ(rootQ, hipWQ) });
+  const s1WQ = hipD.clone().slerp(chestD, 0.4).multiply(rig.restWQ.get('Spine1'));
+  set('Spine1', { q: toLocalQ(hipWQ, s1WQ) });
+  const s2WQ = s1WQ.clone().multiply(rest.get('Spine2').q);
+  const chestWQ = chestD.clone().multiply(rig.restWQ.get('Chest'));
+  set('Chest', { q: toLocalQ(s2WQ, chestWQ) });
+  const neckWQ = chestD.clone().slerp(headD, 0.45).multiply(rig.restWQ.get('Neck'));
+  set('Neck', { q: toLocalQ(chestWQ, neckWQ) });
+  const headWQ = headD.clone().multiply(rig.restWQ.get('Head'));
+  set('Head', { q: toLocalQ(neckWQ, headWQ) });
+
+  const cache = new Map();
+  for (const [S, side] of [['L', 1], ['R', -1]]) {
+    // ---- leg: foot flat on the ground ----
+    const F = P.feet[S];
+    const ankle = new V3(F.x, P.sole, F.z);
+    const hipJ = mPos(rig.world(loc, 'Leg_Upper' + S, cache));
+    const pole = hipJ.clone().lerp(ankle, 0.5).add(new V3(side * P.kneeOut + Math.sin(F.yaw * RAD) * 0.5, 0, 1));
+    const knee = twoBone(hipJ, ankle, pole, thigh, shin);
+    const rU = rig.restWQ.get('Leg_Upper' + S), rL = rig.restWQ.get('Leg_Lower' + S);
+    const thighD = arc(new V3(0, 1, 0).applyQuaternion(rU), knee.clone().sub(hipJ).normalize());
+    const upWQ = thighD.clone().multiply(rU), carried = thighD.clone().multiply(rL);
+    const loWQ = arc(new V3(0, 1, 0).applyQuaternion(carried), ankle.clone().sub(knee).normalize()).multiply(carried);
+    set('Leg_Upper' + S, { q: toLocalQ(hipWQ, upWQ) });
+    set('Leg_Lower' + S, { q: toLocalQ(upWQ, loWQ) });
+    const ikWQ = ypr(F.yaw, 0, 0).multiply(rig.restWQ.get('Leg_IK' + S));
+    set('Leg_IK' + S, { p: ankle.clone().applyMatrix4(rootInv), q: toLocalQ(rootQ, ikWQ) });
+    const footWQ = ikWQ.clone().multiply(rest.get('foot' + S).q);
+    set('toe' + S, { q: toLocalQ(footWQ, ypr(F.yaw, 0, 0).multiply(rig.restWQ.get('toe' + S))) });
+    const kdir = knee.clone().sub(hipJ.clone().lerp(ankle, thigh / (thigh + shin)));
+    if (kdir.lengthSq() < 1e-8) kdir.set(0, 0, 1); kdir.normalize();
+    set('Leg_Target' + S, { p: knee.clone().addScaledVector(kdir, 0.135).applyMatrix4(rootInv) });
+
+    // ---- arm ----
+    const A = side > 0 ? P.left : P.right;
+    const chestW = rig.world(loc, 'Chest', cache), shoulder = mPos(rig.world(loc, 'Arm_Upper' + S, cache));
+    const hand = shoulder.clone().add(new V3(...A.hand).applyQuaternion(chestD));
+    const elbow = twoBone(shoulder, hand, shoulder.clone().add(new V3(...A.pole).applyQuaternion(chestD)), upper, fore);
+    // the hand may be out of reach of the clamped arm: put it where the forearm really ends
+    const rAU = rig.restWQ.get('Arm_Upper' + S), rAL = rig.restWQ.get('Arm_Lower' + S);
+    const upD = arc(new V3(0, 1, 0).applyQuaternion(rAU), elbow.clone().sub(shoulder).normalize());
+    const aUpWQ = upD.clone().multiply(rAU), aCarried = upD.clone().multiply(rAL);
+    const foreDir = hand.clone().sub(elbow).normalize();
+    const aLoWQ = arc(new V3(0, 1, 0).applyQuaternion(aCarried), foreDir).multiply(aCarried);
+    const wrist = elbow.clone().addScaledVector(foreDir, fore);
+    set('Arm_Upper' + S, { q: toLocalQ(chestWQ, aUpWQ) });
+    set('Arm_Lower' + S, { q: toLocalQ(aUpWQ, aLoWQ) });
+    let handWQ;
+    if (A.blade) {
+      // the grip lies across the palm: the hand's thumb side (its Z) points along the blade, its fingers'
+      // root direction (its Y) carries on from the forearm as nearly as that allows
+      const z = new V3(...A.blade).normalize().applyQuaternion(chestD);
+      const y = foreDir.clone().addScaledVector(z, -foreDir.dot(z)).normalize();
+      const x = new V3().crossVectors(y, z);
+      handWQ = new Q().setFromRotationMatrix(new M4().makeBasis(x, y, z));
+    } else {
+      handWQ = aLoWQ.clone().multiply(rAL.clone().invert()).multiply(rig.restWQ.get('Hand' + S));
+    }
+    const handIKWQ = handWQ.multiply(rest.get('Hand' + S).q.clone().invert());
+    const chestInv = chestW.clone().invert();
+    set('Hand_IK' + S, { p: wrist.clone().applyMatrix4(chestInv), q: toLocalQ(chestWQ, handIKWQ) });
+    set('Arm_IK' + S, { p: elbow.clone().applyMatrix4(chestInv) });
+  }
+
+  // one key per track: nothing moves
+  const one = new Float32Array([0]);
+  const tracks = [];
+  for (const [n, l] of loc) {
+    if (l.p) tracks.push(new THREE.VectorKeyframeTrack(n + '.position', one, new Float32Array(l.p.toArray())));
+    if (l.q) tracks.push(new THREE.QuaternionKeyframeTrack(n + '.quaternion', one, new Float32Array(l.q.clone().normalize().toArray())));
+  }
+  for (const n of ['Spine2', 'HandL', 'HandR']) tracks.push(new THREE.QuaternionKeyframeTrack(n + '.quaternion', one, new Float32Array(rest.get(n).q.toArray())));
+  const boardW = new V3(P.board.x, 0, P.board.z).applyMatrix4(rootInv);
+  tracks.push(new THREE.VectorKeyframeTrack('Board.position', one, new Float32Array(boardW.toArray())));
+  tracks.push(new THREE.QuaternionKeyframeTrack('Board.quaternion', one, new Float32Array(rootQ.clone().invert().toArray())));
+  return {
+    name: 'Picture pose', clip: new THREE.AnimationClip('Picture pose', 1, tracks), board: 'hidden',
+    say: 'A still pose made in our own code to match the swordsman picture. A worn sword moves to the shoulder for it and back to the back for every other motion. Fingers have no joints, so the hand does not close round the grip.',
+    note: 'Static pose, one key per track. Code-made, not yet seen rendered in a browser.',
+  };
+}
+
 export function makeOwnActions(rest) {
-  return [makeWalk(rest)];
+  return [makeWalk(rest), makePicture(rest)];
 }

@@ -1,7 +1,7 @@
 // Add-ons and the board. Own shapes.
 import * as THREE from 'three';
-import { Build, chain, rigid, lerp } from './kit.js?v=9';
-import { torsoRings, torsoAt, along, cell } from './body.js?v=9';
+import { Build, chain, rigid, lerp } from './kit.js?v=10';
+import { torsoRings, torsoAt, along, cell } from './body.js?v=10';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const smooth = (a, b, x) => {

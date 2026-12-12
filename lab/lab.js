@@ -4,17 +4,17 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/meshopt/meshopt_decoder.js';
-import { makeOrbit } from './orbit.js?v=9';
-import { readRig } from './kit.js?v=9';
-import { KIT } from './parts.js?v=9';
-import { Character, SLOTS } from './character.js?v=9';
-import { makeLook, makeInk, makeBackdrop, makeBlob, makePrints, setEyes, blinkAt, SUN, EYE_STYLES } from './look.js?v=9';
-import { SHAPE_KEYS, SHAPE_LABELS, SHAPE_RANGE, SHAPE_PRESETS, shapeOf } from './shape.js?v=9';
-import { CAST } from './cast.js?v=9';
-import { makeOwnActions, restFromScene } from './actions.js?v=9';
-import { lineUp, boxOf, boxThrough, faceCamera } from './lineup.js?v=9';
+import { makeOrbit } from './orbit.js?v=10';
+import { readRig } from './kit.js?v=10';
+import { KIT } from './parts.js?v=10';
+import { Character, SLOTS } from './character.js?v=10';
+import { makeLook, makeInk, makeBackdrop, makeBlob, makePrints, setEyes, blinkAt, SUN, EYE_STYLES } from './look.js?v=10';
+import { SHAPE_KEYS, SHAPE_LABELS, SHAPE_RANGE, SHAPE_PRESETS, shapeOf } from './shape.js?v=10';
+import { CAST } from './cast.js?v=10';
+import { makeOwnActions, restFromScene } from './actions.js?v=10';
+import { lineUp, boxOf, boxThrough, faceCamera } from './lineup.js?v=10';
 
-const V = '?v=9';
+const V = '?v=10';
 const EYE_COLOURS = ['#a5ffa3', '#ffa3f5', '#a3f3ff', '#fff2a3', '#ffc5a3', '#ff5fb0', '#ffffff', '#ff6b5e'];
 const OFF_BOARD = new Set(['Stand Idle', 'Step Off', 'Stand Pivot', 'Jump on Board']);
 
@@ -219,11 +219,32 @@ function currentClip() {
   const twin = `${base}__switch`;
   return clips.get($('switch').checked && clips.has(twin) ? twin : base);
 }
+// The sword has two carries, each its own add-on: on the back for every
+// motion, on the shoulder for the picture pose. Changing to or from that
+// pose moves a worn sword across; the chips still switch it by hand.
+const SWORD_BACK = 'Sword on back';
+const SWORD_SHOULDER = 'Sword on shoulder';
+const PICTURE_POSE = 'Picture pose';
+let wasPicture = false;
+function carrySword(pick, picture) {
+  const from = picture ? SWORD_BACK : SWORD_SHOULDER;
+  const to = picture ? SWORD_SHOULDER : SWORD_BACK;
+  if (!pick.extras.has(from)) return false;
+  const way = pick.extras.get(from);
+  pick.extras.delete(from);
+  pick.extras.set(to, way);
+  return true;
+}
 function playClip() {
   const clip = currentClip();
   if (!clip || !main) return;
   main.play(clip);
   const base = $('clip').value;
+  const picture = base === PICTURE_POSE;
+  if (picture !== wasPicture) {
+    wasPicture = picture;
+    if (carrySword(sel, picture)) wear('extras');
+  }
   const note = ownNotes.get(base) || (OFF_BOARD.has(base) ? 'An off-board motion: the rider stands on the ground and the board is beside them.' : '');
   $('clipinfo').textContent = `${clip.duration.toFixed(2)} s, ${clip.tracks.length} tracks`;
   $('clipnote').textContent = note;
@@ -330,6 +351,7 @@ function labels() {
 function applyCast(i) {
   const c = CAST[i];
   Object.assign(sel, pickOfCast(c));
+  if (wasPicture) carrySword(sel, true);
   $('shape-preset').value = typeof c.shape === 'string' ? c.shape : '';
   $('castnote').textContent = c.note ? `${c.name}: ${c.note}` : c.name;
   for (const b of document.querySelectorAll('#cast button')) b.setAttribute('aria-pressed', b.dataset.i === String(i) ? 'true' : 'false');
@@ -387,7 +409,20 @@ function hookUp() {
     b.setAttribute('aria-pressed', 'false');
     b.addEventListener('click', () => {
       const ways = Object.keys(p.ways);
-      if (!sel.extras.has(p.name)) sel.extras.set(p.name, ways[0]);
+      // only one of a group at a time (the two sword carries): the new one takes over the other's colour
+      let took = false;
+      if (p.group && !sel.extras.has(p.name)) {
+        for (const o of KIT.extra) {
+          if (o === p || o.group !== p.group || !sel.extras.has(o.name)) continue;
+          const way = sel.extras.get(o.name);
+          sel.extras.delete(o.name);
+          sel.extras.set(p.name, ways.includes(way) ? way : ways[0]);
+          took = true;
+        }
+      }
+      if (took) {
+        // worn as it is
+      } else if (!sel.extras.has(p.name)) sel.extras.set(p.name, ways[0]);
       else {
         const next = ways.indexOf(sel.extras.get(p.name)) + 1;
         if (next >= ways.length) sel.extras.delete(p.name);
@@ -406,6 +441,8 @@ function hookUp() {
     sel.deck = Math.floor(Math.random() * KIT.deck.length);
     sel.extras = new Map();
     for (const p of KIT.extra) if (Math.random() < 0.3) sel.extras.set(p.name, Object.keys(p.ways)[Math.floor(Math.random() * Object.keys(p.ways).length)]);
+    if (sel.extras.has(SWORD_BACK)) sel.extras.delete(SWORD_SHOULDER);
+    carrySword(sel, wasPicture);
     sel.eyeStyle = -1;
     sel.eyeColour = -1;
     redress();
@@ -519,7 +556,7 @@ function fillClips(ownNames) {
   group('Own actions', ownNames);
   group('Skeleton motions', base);
   el.value = 'Ride Idle';
-  $('clipcount').textContent = `${ownNames.length} own action, ${base.length} skeleton motions (${clips.size - ownNames.length} clips with their mirrored twins)`;
+  $('clipcount').textContent = `${ownNames.length} own actions, ${base.length} skeleton motions (${clips.size - ownNames.length} clips with their mirrored twins)`;
 }
 
 // ---------- run ----------
@@ -634,7 +671,7 @@ async function start() {
       const own = makeOwnActions(restFromScene(riderScene));
       for (const a of own) {
         clips.set(a.name, a.clip);
-        ownNotes.set(a.name, 'Made in our own code, not from the motion file. The board is parked on the ground beside the rider.');
+        ownNotes.set(a.name, a.say || 'Made in our own code, not from the motion file. The board is parked on the ground beside the rider.');
       }
       ownNames = own.map((a) => a.name);
     } catch (err) {

@@ -1,4 +1,4 @@
-// The cast: nine riders, every piece our own. Names are ours.
+// The cast: ten riders, every piece our own. Names are ours.
 // shape: a preset name from shape.js, or the values themselves.
 export const CAST = [
   {
@@ -50,5 +50,12 @@ export const CAST = [
     name: 'Rook',
     head: ['Dome', 'Yellow black'], top: ['Flight jacket', 'Black lime'], bottom: ['Cargo trousers', 'Charcoal'], feet: ['Flight boots', 'Black lime'],
     extras: [['Sling pouch', 'Black']], deck: 'Night grid', shape: 'Slim',
+  },
+  {
+    name: 'Ronin Kid',
+    note: 'Built to the swordsman picture: spiky hair with a short tail, stern drawn face, slate cape-jacket over a red wrap tunic, rope belt and pouch, balloon trousers, ankle boots, a great sword. The sword rides on the back for skating; "Picture pose" under Own actions puts it on the shoulder. No cloth, hair or finger joints, so none of those move.',
+    head: ['Spiky hair (human)', 'Charcoal'], top: ['Wrap tunic and cape', 'Slate red'], bottom: ['Balloon trousers', 'Charcoal'], feet: ['Ankle boots', 'Slate'],
+    extras: [['Rope belt', 'Tan'], ['Sword on back', 'Steel']], deck: 'Plain wood',
+    shape: { height: 1.0, legs: 1.1, torso: 0.98, shoulders: 0.86, arms: 1.0, limbs: 0.84, build: 0.84, head: 0.85, hands: 0.92, feet: 0.94 }, // slim youth, about 6 heads tall
   },
 ];
