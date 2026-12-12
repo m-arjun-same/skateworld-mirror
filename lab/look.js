@@ -2,7 +2,7 @@
 // own sheet, glowing eyes on the visor screens, and ink lines.
 // Own GLSL for WebGL and own numbers throughout.
 import * as THREE from 'three';
-import { drawSheet, SHEET } from './prints.js?v=10';
+import { drawSheet, SHEET } from './prints.js?v=11';
 
 export const EYE_STYLES = ['off', 'dot', 'bar', 'slit', 'square', 'tall', 'ring', 'happy', 'sleepy', 'cross'];
 export const BLINK_EVERY = 3.5; // seconds between blinks
@@ -27,6 +27,8 @@ export function blinkAt(time, seed, askedAt) {
 // Our sun: 38 degrees up, from the rider's front left.
 export const SUN = new THREE.Vector3(0.55, 0.78, 0.62).normalize();
 const SHADE = new THREE.Color('#8a8fd0'); // the shadow tone: colours are multiplied by it
+// the same for bare skin: warm, and much lighter (working-space numbers, not a screen colour)
+const SKIN_SHADE = new THREE.Vector3(0.78, 0.6, 0.6);
 
 // The print sheet as a texture. Returns null where there is no canvas.
 export function makePrints() {
@@ -107,6 +109,7 @@ uniform sampler2D uPrints;
 uniform float uHasPrints;
 uniform vec3 uSun;
 uniform vec3 uShade;
+uniform vec3 uSkinShade;
 uniform float uBand;
 uniform float uShut;
 uniform float uEyeOn;
@@ -240,9 +243,9 @@ void main() {
     vec4 print = texture2D(uPrints, vPrint);
     base = mix(base, print.rgb, print.a);
   }
-  // the human face is drawn right here, so it needs no print
-  if (vScreen > 2.5) base = drawStern(base, vFace, shut);
-  else if (vScreen > 1.5) base = drawFace(base, vFace, shut);
+  // skin: bare skin is marked -1, and the two drawn faces (2 and 3) are skin too
+  float isFace = step(1.5, vScreen);
+  float isSkin = max(isFace, step(vScreen, -0.5));
 
   vec3 glow = vec3(0.0);
   float lamp = 0.0;
@@ -263,9 +266,15 @@ void main() {
   vec3 sunV = normalize(mat3(viewMatrix) * uSun);
   float facing = dot(n, sunV);
   float w = max(fwidth(facing) * 0.5, 0.0001);
-  float lit = smoothstep(0.1 - w, 0.1 + w, facing);
-  vec3 dark = base * uShade;
+  // the shadow band starts later on a face, so it only takes the side turned well away from the sun
+  float edge = mix(0.1, -0.22, isFace);
+  float lit = smoothstep(edge - w, edge + w, facing);
+  // skin goes to a warm darker skin tone in shadow, not the cool tone the clothes take
+  vec3 dark = base * mix(uShade, uSkinShade, isSkin);
   vec3 col = mix(dark, base, mix(1.0, lit, uBand));
+  // the human face is drawn on top of the shaded skin, so its lines keep their own colours
+  if (vScreen > 2.5) col = drawStern(col, vFace, shut);
+  else if (vScreen > 1.5) col = drawFace(col, vFace, shut);
   // a lit eye is a lamp: it is not shaded
   col = mix(col, vec3(0.0), lamp);
   gl_FragColor = vec4(col + glow, 1.0);
@@ -280,6 +289,7 @@ export function makeLook(prints) {
     uHasPrints: { value: prints ? 1 : 0 },
     uSun: { value: SUN.clone() },
     uShade: { value: SHADE.clone() },
+    uSkinShade: { value: SKIN_SHADE.clone() },
     uBand: { value: 1 },
   };
   const wear = () => {

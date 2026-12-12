@@ -4,17 +4,17 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/meshopt/meshopt_decoder.js';
-import { makeOrbit } from './orbit.js?v=10';
-import { readRig } from './kit.js?v=10';
-import { KIT } from './parts.js?v=10';
-import { Character, SLOTS } from './character.js?v=10';
-import { makeLook, makeInk, makeBackdrop, makeBlob, makePrints, setEyes, blinkAt, SUN, EYE_STYLES } from './look.js?v=10';
-import { SHAPE_KEYS, SHAPE_LABELS, SHAPE_RANGE, SHAPE_PRESETS, shapeOf } from './shape.js?v=10';
-import { CAST } from './cast.js?v=10';
-import { makeOwnActions, restFromScene } from './actions.js?v=10';
-import { lineUp, boxOf, boxThrough, faceCamera } from './lineup.js?v=10';
+import { makeOrbit } from './orbit.js?v=11';
+import { readRig } from './kit.js?v=11';
+import { KIT } from './parts.js?v=11';
+import { Character, SLOTS } from './character.js?v=11';
+import { makeLook, makeInk, makeBackdrop, makeBlob, makePrints, setEyes, blinkAt, SUN, EYE_STYLES } from './look.js?v=11';
+import { SHAPE_KEYS, SHAPE_LABELS, SHAPE_RANGE, SHAPE_PRESETS, shapeOf } from './shape.js?v=11';
+import { CAST } from './cast.js?v=11';
+import { makeOwnActions, restFromScene } from './actions.js?v=11';
+import { lineUp, boxOf, boxThrough, faceCamera } from './lineup.js?v=11';
 
-const V = '?v=10';
+const V = '?v=11';
 const EYE_COLOURS = ['#a5ffa3', '#ffa3f5', '#a3f3ff', '#fff2a3', '#ffc5a3', '#ff5fb0', '#ffffff', '#ff6b5e'];
 const OFF_BOARD = new Set(['Stand Idle', 'Step Off', 'Stand Pivot', 'Jump on Board']);
 
@@ -221,7 +221,8 @@ function currentClip() {
 }
 // The sword has two carries, each its own add-on: on the back for every
 // motion, on the shoulder for the picture pose. Changing to or from that
-// pose moves a worn sword across; the chips still switch it by hand.
+// pose moves a worn sword across, and a carry picked by hand that does
+// not fit the motion showing is put where it does fit.
 const SWORD_BACK = 'Sword on back';
 const SWORD_SHOULDER = 'Sword on shoulder';
 const PICTURE_POSE = 'Picture pose';
@@ -428,6 +429,10 @@ function hookUp() {
         if (next >= ways.length) sel.extras.delete(p.name);
         else sel.extras.set(p.name, ways[next]);
       }
+      // the shoulder carry only fits the picture pose (in a moving clip the blade would swing through
+      // the head), so outside that pose a sword picked for the shoulder is worn on the back instead,
+      // and the other way round in the pose
+      if (p.group && carrySword(sel, wasPicture)) $('clipnote').textContent = wasPicture ? 'In the picture pose the sword is carried on the shoulder.' : 'The sword rests on the shoulder only in the picture pose; in this motion it is worn on the back.';
       wear('extras');
     });
     ex.appendChild(b);

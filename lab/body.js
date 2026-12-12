@@ -1,7 +1,7 @@
 // Tops (with arms and hands), bottoms and shoes. Own shapes, built with the
 // kit onto the kept skeleton's rest pose. The rider faces +Z, left is +X.
 import * as THREE from 'three';
-import { Build, chain, rigid, sides, mixed, lerp } from './kit.js?v=10';
+import { Build, chain, rigid, sides, mixed, lerp } from './kit.js?v=11';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const smooth = (a, b, x) => {
@@ -153,6 +153,7 @@ export function makeTop(spec) {
   return {
     name: spec.name,
     slots: ['main', 'second', 'trim', 'dark', 'hand', 'detail', 'under'],
+    skin: spec.skin,
     ways: spec.ways,
     note: spec.note,
     build(rig) {
@@ -524,6 +525,7 @@ export function makeShoe(spec) {
   return {
     name: spec.name,
     slots: ['upper', 'second', 'sole', 'stripe', 'lace', 'sock'],
+    skin: spec.skin,
     ways: spec.ways,
     build(rig) {
       const B = new Build(rig);
@@ -540,7 +542,7 @@ export function makeShoe(spec) {
         for (let k = 0; k < N; k++) {
           const a = (k / N) * Math.PI * 2;
           const cz = Math.cos(a);
-          const z = cz >= 0 ? cz * (spec.pointed ? 0.2 : 0.172) : cz * 0.128;
+          const z = cz >= 0 ? cz * (spec.pointed ? 0.186 : 0.172) : cz * 0.128;
           const wide = w * (1.06 + 0.1 * smooth(-0.2, 0.6, cz)) * (spec.chunky ? 1.08 : 1) * (spec.pointed ? 1 - 0.5 * smooth(0.55, 1, cz) : 1);
           outline.push([z, Math.sign(Math.sin(a)) * Math.pow(Math.abs(Math.sin(a)), 0.65) * wide]);
         }
@@ -559,7 +561,7 @@ export function makeShoe(spec) {
           [-0.122, w * 0.62, 0.05], [-0.112, w * 0.86, 0.088 + hi], [-0.07, w * 0.96, 0.1 + hi], [-0.02, w * 1.0, 0.094 + hi], [0.03, w * 1.04, 0.07],
           [0.08, w * 1.08, 0.05 + (spec.toeBox || 0)], [0.125, w * 1.02, 0.04 + (spec.toeBox || 0)], [0.155, w * 0.82, 0.03 + (spec.toeBox || 0) * 0.8], [0.168, w * 0.5, 0.016],
         ];
-        if (spec.pointed) U.splice(6, 3, [0.125, w * 0.94, 0.038], [0.16, w * 0.66, 0.03], [0.185, w * 0.38, 0.022], [0.197, w * 0.16, 0.012]);
+        if (spec.pointed) U.splice(6, 3, [0.125, w * 0.94, 0.038], [0.153, w * 0.66, 0.03], [0.172, w * 0.38, 0.022], [0.183, w * 0.16, 0.012]);
         B.set({ slot: 0, ink: pU }, foot);
         B.loft(
           U.map(([z, half, up]) => ({ c: [x, st + 0.012, z], r: [half, up, 0.014], n: 2.6 })),

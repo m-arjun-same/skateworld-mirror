@@ -3,8 +3,8 @@
 // sword in two carries. Own shapes, built with the kit onto the kept
 // skeleton's rest pose. The rider faces +Z, left is +X.
 import * as THREE from 'three';
-import { Build, chain, rigid, sides, lerp } from './kit.js?v=10';
-import { torsoRings, torsoAt, along } from './body.js?v=10';
+import { Build, chain, rigid, sides, lerp } from './kit.js?v=11';
+import { torsoRings, torsoAt, along } from './body.js?v=11';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const smooth = (a, b, x) => {
@@ -30,125 +30,207 @@ function stitch(B, p, dir, len = 0.028) {
   B.loft([{ c: p.clone().addScaledVector(d, -len / 2), r: 0.0055 }, { c: p.clone().addScaledVector(d, len / 2), r: 0.0055 }], { segs: 5, path: true, capA: true, capB: true });
 }
 
+// A sheet through a grid of points (rows[i][j]), with smooth normals turned
+// the way out(p) points. o.inside turns them round; o.paint(i, j) gives one
+// quad's own paint.
+function sheet(B, rows, out, o = {}) {
+  const R = rows.length;
+  const C = rows[0].length;
+  const N = rows.map((row, i) =>
+    row.map((p, j) => {
+      const du = rows[i][Math.min(C - 1, j + 1)].clone().sub(rows[i][Math.max(0, j - 1)]);
+      const dv = rows[Math.min(R - 1, i + 1)][j].clone().sub(rows[Math.max(0, i - 1)][j]);
+      const n = du.cross(dv);
+      const want = out(p);
+      if (n.lengthSq() < 1e-16) n.copy(want);
+      if (n.dot(want) < 0) n.negate();
+      if (o.inside) n.negate();
+      return n.normalize();
+    }),
+  );
+  for (let i = 0; i < R - 1; i++) {
+    for (let j = 0; j < C - 1; j++) {
+      const attrs = { ...B.base, ...(o.paint ? o.paint(i, j) || {} : {}) };
+      const A = B.vert(rows[i][j], N[i][j], attrs);
+      const Bv = B.vert(rows[i][j + 1], N[i][j + 1], attrs);
+      const Cv = B.vert(rows[i + 1][j + 1], N[i + 1][j + 1], attrs);
+      const D = B.vert(rows[i + 1][j], N[i + 1][j], attrs);
+      B.tri(A, Bv, Cv);
+      B.tri(A, Cv, D);
+    }
+  }
+}
+// A fold line: a thin dark thread lying on a surface, through pts.
+function crease(B, pts, r = 0.0032) {
+  B.loft(pts.map((p, i) => ({ c: p, r: r * (i === 0 || i === pts.length - 1 ? 0.35 : 1) })), { segs: 4, path: true, capA: true, capB: true });
+}
+
 // ---------- a human hand ----------
 // Built in the hand joint's own frame: +Y runs along the fingers, +X is the
 // palm side, +Z the thumb side. slot: the colour slot of the whole hand.
-function humanHand(B, rig, s, slot) {
+// The skeleton has no finger joints, so the hand is made closed: a loose
+// fist. grip: the fingers leave a round gap over the palm, wide enough for
+// the sword's grip to pass through (GRIP is the middle of that gap).
+export const GRIP = [0.044, 0.089, 0];
+const CURL = {
+  fist: [[0.002, 0.088], [0.008, 0.11], [0.026, 0.121], [0.046, 0.113], [0.055, 0.095], [0.051, 0.077], [0.041, 0.067]],
+  grip: [[0.002, 0.088], [0.008, 0.115], [0.031, 0.13], [0.06, 0.124], [0.077, 0.101], [0.075, 0.075], [0.061, 0.056]],
+};
+function humanHand(B, rig, s, slot, grip) {
   const S = s > 0 ? 'L' : 'R';
+  const wraps = slot === 5; // a bandaged hand: lines round each finger
   B.set({ slot, ink: B.panel() }, rigid(`Hand${S}`));
   B.with(rig.mat('HandL'), () => {
     // wrist, running back up into the forearm
-    B.loft([{ c: [0, -0.05, 0], r: 0.022 }, { c: [0, -0.03, 0], r: [0.024, 0.028] }, { c: [0, 0.0, 0], r: [0.02, 0.029] }, { c: [0, 0.014, 0], r: [0.017, 0.03] }], { segs: 10, capA: true });
-    // palm
+    B.loft([{ c: [0, -0.05, 0], r: 0.024 }, { c: [0, -0.03, 0], r: [0.025, 0.029] }, { c: [0, 0.0, 0], r: [0.021, 0.031] }, { c: [0, 0.014, 0], r: [0.018, 0.032] }], { segs: 10, capA: true });
+    // palm and the back of the hand
     B.set({ ink: B.panel() });
     B.loft(
       [
-        { c: [0, 0.006, 0], r: [0.015, 0.027], n: 3 },
-        { c: [0, 0.03, 0.002], r: [0.019, 0.041], n: 3.2 },
-        { c: [0, 0.07, 0.002], r: [0.019, 0.044], n: 3.2 },
-        { c: [0.002, 0.092, 0.002], r: [0.015, 0.043], n: 3.2 },
+        { c: [0.002, 0.006, 0], r: [0.016, 0.029], n: 3 },
+        { c: [0.003, 0.032, 0.002], r: [0.02, 0.043], n: 3.2 },
+        { c: [0.003, 0.072, 0.002], r: [0.021, 0.046], n: 3.2 },
+        { c: [0.004, 0.096, 0.002], r: [0.017, 0.045], n: 3.2 },
       ],
       { segs: 12, capA: true, capB: true },
     );
-    // four fingers, curled a little towards the palm
+    // four thick fingers, curled round towards the palm
+    const curl = grip ? CURL.grip : CURL.fist;
     for (let f = 0; f < 4; f++) {
-      const z = -0.0335 + f * 0.0225;
-      const L = [0.058, 0.068, 0.064, 0.05][3 - f];
-      const r = 0.0105;
+      const z = -0.0345 + f * 0.023;
+      const k = [0.86, 0.97, 1, 0.94][f]; // little finger first
+      const r = 0.0128 * (f === 0 ? 0.92 : 1);
       const p0 = B.panel();
       B.set({ ink: p0 });
       B.loft(
-        [
-          { c: [0, 0.086, z], r },
-          { c: [0.005, 0.086 + L * 0.42, z], r: r * 0.97 },
-          { c: [0.017, 0.086 + L * 0.74, z], r: r * 0.9 },
-          { c: [0.03, 0.086 + L * 0.98, z], r: r * 0.76 },
-          { c: [0.033, 0.086 + L, z], r: r * 0.4 },
-        ],
-        { segs: 7, path: true, capB: true, paint: (q) => ({ ink: p0 + (slot === 5 ? q.i : 0) }) },
+        curl.map(([x, y], i) => ({ c: [curl[0][0] + (x - curl[0][0]) * k, curl[0][1] + (y - curl[0][1]) * k, z], r: r * (i === curl.length - 1 ? 0.82 : 1) })),
+        { segs: 7, path: true, capA: true, capB: true, paint: (q) => ({ ink: p0 + (wraps ? q.i % 3 : 0) }) },
       );
-      for (let i = 0; i < 4; i++) B.panel();
+      B.panel();
+      B.panel();
     }
-    // thumb
+    // the gap is filled with the hand's own colour, so an empty hand reads as a closed fist;
+    // the sword's grip is thicker than this filling where it shows, and hides it
+    if (grip) {
+      B.set({ ink: B.panel() });
+      B.loft([{ c: [GRIP[0], GRIP[1], -0.044], r: [0.024, 0.03] }, { c: [GRIP[0], GRIP[1], 0.0445], r: [0.024, 0.03] }], { segs: 10, axis: [0, 0, 1], ref: [0, 1, 0], capA: true, capB: true });
+    }
+    // thumb: lies over the first finger
     B.set({ ink: B.panel() });
+    const far = grip ? 1 : 0.8;
     B.loft(
       [
-        { c: [0.006, 0.024, 0.034], r: 0.0135 },
-        { c: [0.012, 0.048, 0.055], r: 0.0125 },
-        { c: [0.02, 0.07, 0.063], r: 0.011 },
-        { c: [0.026, 0.086, 0.063], r: 0.0055 },
+        { c: [0.008, 0.026, 0.036], r: 0.0145 },
+        { c: [0.026 * far, 0.04, 0.056], r: 0.0138 },
+        { c: [0.058 * far, 0.05, 0.058], r: 0.0128 },
+        { c: [0.08 * far, 0.064, 0.05], r: 0.0105 },
       ],
-      { segs: 7, path: true, capB: true },
+      { segs: 7, path: true, capA: true, capB: true },
     );
   });
 }
 
 // ---------- top: wrap tunic under a short cape-jacket ----------
+const TORSO_RINGS = torsoRings({ hem: 0.8, fit: 1 });
+const outOf = (p) => v3(p.x, 0, p.z + 0.01);
+// The cape-jacket's outer surface. a: angle round the body (0 front, + to
+// the rider's left). v: 0 at the neck, 1 at the hem. The hem is uneven
+// (longest behind the left hip) and stands off the body in soft folds.
+export const CAPE = { open: 0.56, top: 1.142 };
+export const HANG = [['Chest', 0.6], ['Spine2', 0.4]];
+const capeHem = (a) => 0.93 - 0.045 * Math.sin(a / 2) ** 2 - 0.022 * Math.sin(a) * Math.sin(a / 2) ** 2;
+export function capeAt(a, v, lift = 0) {
+  const y = lerp(CAPE.top, capeHem(a), v);
+  const fl = Math.pow(v, 1.25);
+  const g = lerp(0.02, 0.066, fl) + 0.018 * fl * Math.max(0, Math.sin(a)) + 0.006 * v * v * Math.sin(a * 6 + 1);
+  const p = torsoAt(TORSO_RINGS, y, a, g * (1 - 0.25 * Math.cos(a)) + lift);
+  p.z -= g * 0.25;
+  return p;
+}
 // Slots: 0 tunic, 1 cape, 2 stitch, 3 lining (inside of the cape),
 // 4 skin, 5 bandage, 6 wrist wrap.
 export const wrapTunic = {
   name: 'Wrap tunic and cape',
   slots: ['tunic', 'cape', 'stitch', 'lining', 'skin', 'bandage', 'wrap'],
+  skin: [4],
   ways: {
     'Slate red': ['#a8434a', '#3b4f66', '#c9a36a', '#27364a', '#f0c8a8', '#cfcabd', '#3b4f66'],
     'Moss ochre': ['#c58a2e', '#4d5b3a', '#e9d7b0', '#343f27', '#e8b98f', '#d8d2c2', '#4d5b3a'],
     'Ash plum': ['#5a3a66', '#6d7480', '#e9d7b0', '#454b55', '#c98f6a', '#e3ded2', '#6d7480'],
   },
-  note: 'Human arms: bare forearms, a bandaged left hand and forearm, a cloth wrap on the right wrist.',
+  note: 'Human arms and closed hands (the skeleton has no finger joints): bare right hand, a bandaged left hand and forearm, a cloth wrap on the right wrist.',
   build(rig) {
     const B = new Build(rig);
     const spine = SPINE(rig);
-    // --- tunic: the body, with a skin V at the neck ---
-    const base = torsoRings({ hem: 0.8, fit: 1 });
+    // --- tunic: the whole body in cloth ---
+    const base = TORSO_RINGS;
     // a short skirt of the tunic below the belt
     const skirt = { c: [0, 0.765, 0.004], r: [base[0].r[0] * 1.07, base[0].r[1] * 1.08, base[0].r[2] * 1.08], n: 2.6, y: 0.765 };
-    const rings = finer([skirt, ...base], 1.0);
-    const vHalf = (y) => (y - 1.035) * 3.6; // half angle of the V at height y
-    const pTunic = B.panel();
-    const pSkin = B.panel();
-    B.set({ slot: 0, ink: pTunic }, spine);
-    B.loft(rings, {
-      segs: 40,
-      capA: { slot: 3 },
-      paint: (q) => {
-        const y = (rings[q.i].y + rings[q.i + 1].y) / 2;
-        if (y > 1.035 && Math.abs(q.a) < vHalf(y)) return { slot: 4, ink: pSkin };
-        return null;
-      },
-    });
-    // the wrap edges: the left side lies over the right and runs on down to the belt
-    const edge = (pts) => {
+    const rings = [skirt, ...base];
+    B.set({ slot: 0, ink: B.panel() }, spine);
+    B.loft(rings, { segs: 40, capA: { slot: 3 } });
+    // --- the neckline: a smooth V of skin lying on the chest, and over its
+    // edges the two lapels of the wrap, the left one crossing over the right
+    // and running on down to the belt ---
+    const V0 = 1.028; // the point of the V
+    const V1 = 1.168;
+    const half = (y) => (y - V0) * 3.5; // half angle of the V at height y
+    const skinRows = [];
+    for (let i = 0; i <= 14; i++) {
+      const y = lerp(V0 - 0.004, V1, i / 14);
+      const h = Math.max(0.012, half(y)) + 0.03;
+      const row = [];
+      for (let j = 0; j <= 10; j++) row.push(torsoAt(rings, y, lerp(-h, h, j / 10), 0.004));
+      skinRows.push(row);
+    }
+    B.set({ slot: 4, ink: B.panel() }, spine);
+    sheet(B, skinRows, outOf);
+    // a lapel: a raised band; inner(y) is its smooth edge on the V, wide its width as an angle
+    const lapel = (ys, inner, wide) => {
+      const rows = ys.map((y) => {
+        const a0 = inner(y);
+        const a1 = a0 + wide;
+        return [torsoAt(rings, y, a0, 0.001), torsoAt(rings, y, a0, 0.0105), torsoAt(rings, y, lerp(a0, a1, 0.5), 0.0115), torsoAt(rings, y, a1, 0.0105), torsoAt(rings, y, a1, 0.001)];
+      });
       B.set({ slot: 0, ink: B.panel() }, spine);
-      B.loft(
-        pts.map(([y, a]) => {
-          const p = torsoAt(rings, y, a, 0.003);
-          return { c: p, r: [0.011, 0.0045], n: 3, f: torsoAt(rings, y, a, 0.04).sub(p).normalize() };
-        }),
-        { segs: 6, path: true, capA: true, capB: true },
-      );
+      sheet(B, rows, outOf);
     };
-    const left = [];
-    for (let y = 1.15; y > 0.9; y -= 0.02) left.push([y, vHalf(y) * (y > 1.035 ? 1 : 1.35)]);
-    edge(left);
-    const right = [];
-    for (let y = 1.15; y > 1.05; y -= 0.02) right.push([y, -vHalf(y)]);
-    edge(right);
+    const ysR = [];
+    for (let i = 0; i <= 12; i++) ysR.push(lerp(V0 - 0.03, V1, i / 12));
+    lapel(ysR, (y) => -Math.max(0, half(y)) - 0.004, -0.2); // the right lapel, underneath
+    const ysL = [];
+    for (let i = 0; i <= 22; i++) ysL.push(lerp(0.9, V1, i / 22));
+    lapel(ysL, (y) => (y > V0 ? half(y) : (y - V0) * 2.6) - 0.02, 0.24); // the left lapel, on top
 
     // --- cape-jacket: a short open shell over the shoulders ---
-    const cape = torsoRings({ hem: 0.9, fit: 1 }).map((r) => {
-      const g = lerp(0.062, 0.02, smooth(0.9, 1.11, r.y));
-      return { c: [r.c[0], r.c[1], r.c[2] - g * 0.25], r: [r.r[0] + g, r.r[1] + g * 0.7, r.r[2] + g * 1.25], n: r.n, y: r.y };
-    });
-    const open = 0.56;
-    const arc = [open, Math.PI * 2 - open];
+    const arc = [CAPE.open, Math.PI * 2 - CAPE.open];
+    const grid = (lift) => {
+      const rows = [];
+      for (let i = 0; i <= 9; i++) {
+        const row = [];
+        for (let j = 0; j <= 30; j++) row.push(capeAt(lerp(arc[0], arc[1], j / 30), i / 9, lift));
+        rows.push(row);
+      }
+      return rows;
+    };
+    // (the whole shell hangs from the upper body in fixed shares, like a stiff cape: it does not
+    // bend with the waist, and the sword on the back is carried the same way, so the two stay together)
+    const hang = () => HANG;
     const pCape = B.panel();
-    B.set({ slot: 1, ink: pCape }, spine);
-    B.loft(cape, { segs: 22, arc });
+    B.set({ slot: 1, ink: pCape }, hang);
+    sheet(B, grid(0), outOf);
     // its inside, a little smaller, in the lining colour
     B.set({ slot: 3, ink: B.panel() });
-    B.loft(cape.map((r) => ({ ...r, r: r.r.map((x) => x - 0.006) })), { segs: 22, arc, inside: true });
+    sheet(B, grid(-0.006), outOf, { inside: true });
+    // fold lines: thin dark threads from the shoulders down to the hem
+    B.set({ slot: 3, ink: B.panel() });
+    for (const [a, v0] of [[1.35, 0.42], [2.1, 0.55], [2.75, 0.38], [3.5, 0.5], [4.15, 0.58], [4.9, 0.45]]) {
+      const pts = [];
+      for (let k = 0; k <= 5; k++) pts.push(capeAt(a + 0.05 * (k / 5), lerp(v0, 0.985, k / 5), 0.0015));
+      crease(B, pts);
+    }
     // collar: stands a little, open at the front
-    B.set({ slot: 1, ink: B.panel() }, chain(rig, ['Chest', 'Neck'], { blend: 0.03 }));
+    B.set({ slot: 1, ink: B.panel() }, hang);
     const nz = -0.036;
     B.loft(
       [
@@ -160,9 +242,9 @@ export const wrapTunic = {
     );
     // stitch marks down both front edges and across the back hem
     // (they carry the cape's own panel number, so no ink line is drawn round them and the tan shows)
-    B.set({ slot: 2, ink: pCape }, spine);
-    for (const sx of [-1, 1]) for (const y of [0.95, 1.01, 1.07]) stitch(B, torsoAt(cape, y, sx * (open + 0.1), 0.003), [sx * 0.9, 0.25, -0.3]);
-    for (const a of [2.3, Math.PI, Math.PI * 2 - 2.3]) stitch(B, torsoAt(cape, 0.925, a, 0.003), [0, 1, 0]);
+    B.set({ slot: 2, ink: pCape }, hang);
+    for (const sx of [-1, 1]) for (const v of [0.3, 0.55, 0.8]) stitch(B, capeAt(sx > 0 ? CAPE.open + 0.1 : Math.PI * 2 - CAPE.open - 0.1, v, 0.003), [sx * 0.9, 0.25, -0.3]);
+    for (const a of [2.3, Math.PI, Math.PI * 2 - 2.3]) stitch(B, capeAt(a, 0.9, 0.003), [0, 1, 0]);
 
     // --- arms ---
     B.mirror((s) => {
@@ -178,12 +260,12 @@ export const wrapTunic = {
       const arm = chain(rig, ['Chest', `Arm_Upper${S}`, `Arm_Lower${S}`], { blend: [0.045, 0.045], end: rig.pos(`Hand${S}`) });
       // the bare arm, shoulder to wrist; on the left the forearm is bandaged
       const U = [lerp(s0, sE, 0.3), lerp(s0, sE, 0.65), sE - 0.03, sE, sE + 0.035, sE + 0.09];
-      const Rr = [0.038, 0.036, 0.033, 0.034, 0.037, 0.037];
+      const Rr = [0.038, 0.037, 0.034, 0.035, 0.039, 0.039];
       const steps = 7;
       for (let k = 1; k <= steps; k++) {
         const u = lerp(sE + 0.09, 1, k / steps);
         U.push(u);
-        Rr.push(lerp(0.037, 0.0245, Math.pow(k / steps, 1.3)));
+        Rr.push(lerp(0.039, 0.026, Math.pow(k / steps, 1.3)));
       }
       const pArm = B.panel();
       B.set({ slot: 4, ink: pArm }, arm);
@@ -198,9 +280,9 @@ export const wrapTunic = {
       });
       for (let i = 0; i < 16; i++) B.panel();
       if (s < 0) {
-        // the cloth wrap stands a little proud of the wrist, with a loose end
+        // the cloth wrap stands a little proud of the wrist
         B.set({ slot: 6, ink: B.panel() }, arm);
-        B.loft([{ c: at(0.9), r: 0.03 }, { c: at(0.93), r: 0.032 }, { c: at(0.965), r: 0.03 }], { segs: 10, path: true });
+        B.loft([{ c: at(0.9), r: 0.031 }, { c: at(0.93), r: 0.033 }, { c: at(0.965), r: 0.031 }], { segs: 10, path: true });
       }
       // tunic sleeve: short, to the middle of the upper arm
       const pS = B.panel();
@@ -212,20 +294,33 @@ export const wrapTunic = {
         { segs: 12, path: true, paint: (q) => (q.i === 3 ? { slot: 3, ink: pS + 1 } : null) },
       );
       B.panel();
-      // cape sleeve: wide, to just above the elbow, open at the end
-      const cs = [[0, 0.064], [s0 * 0.6, 0.08], [s0 + 0.04, 0.087], [lerp(s0, sE, 0.45), 0.094], [lerp(s0, sE, 0.9), 0.104]];
-      const sleeve = cs.map(([u, r]) => ({ c: at(u), r: [r, r * 0.92] }));
+      // cape sleeve: wide and flaring, to just above the elbow, open at the end; its mouth sits a little forward of the arm,
+      // which keeps its back edge off the sword when the arm swings back
+      const cs = [[0, 0.064], [s0 * 0.6, 0.08], [s0 + 0.04, 0.088], [lerp(s0, sE, 0.45), 0.098], [lerp(s0, sE, 0.78), 0.108], [lerp(s0, sE, 0.96), 0.116]];
+      const sleeve = cs.map(([u, r], i) => ({ c: at(u).add(v3(0, 0, i >= cs.length - 2 ? 0.014 : 0)), r: [r, r * 0.9] }));
       const pC = B.panel();
       B.set({ slot: 1, ink: pC }, arm);
       B.loft(sleeve, { segs: 14, path: true });
       B.set({ slot: 3, ink: B.panel() });
       B.loft(sleeve.slice(2).map((r) => ({ ...r, r: r.r.map((x) => x - 0.006) })), { segs: 14, path: true, inside: true });
-      // two stitches on the sleeve's outer face
       const d = el.clone().sub(sh).normalize();
       const outward = v3(-d.y, d.x, 0).normalize();
+      // fold lines running to the sleeve's mouth, front and back
+      B.set({ slot: 3, ink: B.panel() }, arm);
+      for (const [turn, u0] of [[0.9, 0.5], [-0.75, 0.4], [-2.0, 0.55]]) {
+        const side = outward.clone().multiplyScalar(Math.cos(turn)).add(v3(0, 0, Math.sin(turn)));
+        const pts = [];
+        for (let k = 0; k <= 4; k++) {
+          const t = lerp(u0, 0.955, k / 4);
+          const r = lerp(0.088, 0.116, smooth(0, 0.96, t)) * (Math.abs(Math.sin(turn)) > 0.5 ? 0.92 : 1);
+          pts.push(at(lerp(s0, sE, t)).addScaledVector(side, r + 0.0015).add(v3(0, 0, t > 0.7 ? 0.014 * smooth(0.7, 0.8, t) : 0)));
+        }
+        crease(B, pts);
+      }
+      // two stitches on the sleeve's outer face
       B.set({ slot: 2, ink: pC }, arm);
-      for (const [u, r] of [[lerp(s0, sE, 0.55), 0.096], [lerp(s0, sE, 0.8), 0.102]]) stitch(B, at(u).addScaledVector(outward, r * 0.93).add(v3(0, 0, 0.03)), [d.x * 0.3 + 0.2, d.y * 0.3 + 0.9, 0.2]);
-      humanHand(B, rig, s, s > 0 ? 5 : 4);
+      for (const [u, r] of [[lerp(s0, sE, 0.55), 0.101], [lerp(s0, sE, 0.8), 0.111]]) stitch(B, at(u).addScaledVector(outward, r * 0.93).add(v3(0, 0, 0.03)), [d.x * 0.3 + 0.2, d.y * 0.3 + 0.9, 0.2]);
+      humanHand(B, rig, s, s > 0 ? 5 : 4, s < 0);
     });
     return B;
   },
@@ -236,6 +331,7 @@ export const wrapTunic = {
 export const balloon = {
   name: 'Balloon trousers',
   slots: ['main', 'cuff', 'stitch', 'dark', 'skin'],
+  skin: [4],
   ways: {
     Charcoal: ['#2f3138', '#4a4458', '#c9a36a', '#1c1d22', '#f0c8a8'],
     Indigo: ['#27325e', '#1c2444', '#e9d7b0', '#141a33', '#e8b98f'],
@@ -271,8 +367,8 @@ export const balloon = {
       const pCuff = B.panel();
       // [where, radius, slot]
       const rows = [
-        [0.02, 0.1, 0], [0.1, 0.114, 0], [sK * 0.42, 0.127, 0], [sK * 0.74, 0.131, 0], [sK * 0.98, 0.122, 0], [sK * 1.1, 0.102, 0], [sK * 1.17, 0.074, 0],
-        [sK * 1.175, 0.071, 1], [sK * 1.27, 0.066, 1], [sK * 1.275, 0.044, 3],
+        [0.02, 0.1, 0], [0.1, 0.114, 0], [sK * 0.4, 0.127, 0], [sK * 0.7, 0.131, 0], [sK * 0.92, 0.124, 0], [sK * 1.03, 0.104, 0], [sK * 1.085, 0.078, 0],
+        [sK * 1.09, 0.075, 1], [sK * 1.175, 0.07, 1], [sK * 1.18, 0.05, 3],
       ];
       B.set({ slot: 0, ink: pLeg }, leg(S));
       B.loft(rows.map((r) => ({ c: at(r[0]), r: [r[1], r[1] * 1.05] })), {
@@ -287,7 +383,7 @@ export const balloon = {
       for (let i = 0; i < 4; i++) B.panel();
       // bare shin
       B.set({ slot: 4, ink: B.panel() });
-      B.loft([{ c: at(sK * 1.2), r: 0.04 }, { c: at(lerp(sK, 1, 0.42)), r: [0.043, 0.05] }, { c: at(0.88), r: 0.035 }, { c: at(0.99), r: 0.031 }], { segs: 10, path: true });
+      B.loft([{ c: at(sK * 1.12), r: 0.05 }, { c: at(lerp(sK, 1, 0.38)), r: [0.054, 0.062] }, { c: at(0.86), r: 0.045 }, { c: at(0.99), r: 0.04 }], { segs: 10, path: true });
       // stitch marks on the front of the left thigh
       if (s > 0) {
         B.set({ slot: 2, ink: pLeg });
@@ -302,42 +398,42 @@ export const balloon = {
   },
 };
 
-// ---------- rope belt with a pouch, a cloth roll and a hanging cord ----------
-// Slots: 0 rope, 1 pouch, 2 toggle, 3 roll, 4 cord, 5 dark.
+// ---------- rope belt with a pouch, a cloth roll, a hanging cord and a sash tail ----------
+// Slots: 0 rope, 1 pouch, 2 toggle, 3 roll, 4 cord, 5 dark, 6 sash.
 export const ropeBelt = {
   name: 'Rope belt',
-  slots: ['rope', 'pouch', 'toggle', 'roll', 'cord', 'dark'],
+  slots: ['rope', 'pouch', 'toggle', 'roll', 'cord', 'dark', 'sash'],
   ways: {
-    Tan: ['#b08a55', '#6b4630', '#e9dfc8', '#6f8a4e', '#8a2f33', '#3a2a1e'],
-    Grey: ['#9a958a', '#3a3d46', '#e9dfc8', '#3b4f66', '#23252b', '#23252b'],
+    Tan: ['#b08a55', '#6b4630', '#e9dfc8', '#6f8a4e', '#8a2f33', '#3a2a1e', '#3b4f66'],
+    Grey: ['#9a958a', '#3a3d46', '#e9dfc8', '#3b4f66', '#23252b', '#23252b', '#4a4458'],
   },
   build(rig) {
     const B = new Build(rig);
     const spine = SPINE(rig);
-    const rings = torsoRings({ hem: 0.8, fit: 1 });
-    // two turns of thick twisted rope
-    for (const [y, r] of [[0.892, 0.0165], [0.862, 0.0175]]) {
+    const rings = TORSO_RINGS;
+    // two fat coils of twisted rope: each swells and narrows along its length,
+    // and its strands are inked as slanting bands
+    for (const [y, r, turn] of [[0.9, 0.023, 0], [0.86, 0.025, 1.3]]) {
       const loop = [];
-      const N = 36;
+      const N = 44;
       for (let k = 0; k <= N; k++) {
         const a = (k / N) * Math.PI * 2 - Math.PI;
-        const p = torsoAt(rings, y + 0.004 * Math.sin(a * 2), a, r * 0.75);
-        loop.push({ c: p, r: r * (1 + 0.1 * Math.sin(k * 2.1)), f: torsoAt(rings, y, a, 0.05).sub(p).normalize() });
+        const p = torsoAt(rings, y + 0.004 * Math.sin(a * 2 + turn), a, r * 0.7);
+        loop.push({ c: p, r: r * (1 + 0.13 * Math.cos(k * Math.PI)), f: torsoAt(rings, y, a, 0.05).sub(p).normalize() });
       }
       const p0 = B.panel();
       B.set({ slot: 0, ink: p0 }, spine);
-      B.loft(loop, { segs: 6, path: true, paint: (q) => ({ ink: p0 + ((q.i + q.j) % 3) }) }); // the twist: slanting strands
-      B.panel();
+      B.loft(loop, { segs: 6, path: true, paint: (q) => ({ ink: p0 + (Math.floor((q.i + q.j + 1) / 2) % 2) }) });
       B.panel();
     }
     // a knot at the front right
-    const kp = torsoAt(rings, 0.877, -0.42, 0.03);
+    const kp = torsoAt(rings, 0.88, -0.42, 0.034);
     B.set({ slot: 0, ink: B.panel() });
-    B.rbox(kp, [0.05, 0.05, 0.036], { n: 2.6, bevel: 0.016 });
+    B.rbox(kp, [0.058, 0.06, 0.042], { n: 2.6, bevel: 0.018 });
     // leather pouch at the front left, with a flap and a pale toggle
-    const hp = torsoAt(rings, 0.862, 0.62, 0.0);
-    const out = torsoAt(rings, 0.862, 0.62, 0.05).sub(hp).normalize();
-    const turn = new THREE.Matrix4().makeTranslation(hp.x + out.x * 0.04, hp.y, hp.z + out.z * 0.04).multiply(new THREE.Matrix4().makeRotationY(Math.atan2(out.x, out.z)));
+    const hp = torsoAt(rings, 0.858, 0.62, 0.0);
+    const out = torsoAt(rings, 0.858, 0.62, 0.05).sub(hp).normalize();
+    const turn = new THREE.Matrix4().makeTranslation(hp.x + out.x * 0.05, hp.y, hp.z + out.z * 0.05).multiply(new THREE.Matrix4().makeRotationY(Math.atan2(out.x, out.z)));
     B.with(turn, () => {
       B.set({ slot: 1, ink: B.panel() });
       B.rbox([0, -0.02, 0], [0.12, 0.1, 0.056], { n: 4, bevel: 0.016 });
@@ -348,28 +444,53 @@ export const ropeBelt = {
       B.set({ slot: 5, ink: B.panel() });
       B.rbox([0, -0.006, 0.034], [0.008, 0.026, 0.008], { n: 4 });
     });
-    // a small cloth roll tucked in at the right hip
-    const rp = torsoAt(rings, 0.868, -1.25, 0.034);
-    const ro = torsoAt(rings, 0.868, -1.25, 0.08).sub(rp).normalize();
-    B.set({ slot: 3, ink: B.panel() });
+    // a rolled cloth tucked under the rope at the right hip: it sticks out
+    // forwards and to the right, below the cape's front edge, its rolled end showing
+    const ra = -0.98;
+    const rp = torsoAt(rings, 0.846, ra, 0.02);
+    const ro = torsoAt(rings, 0.846, ra, 0.08).sub(rp).normalize();
+    const axis = ro.clone().multiplyScalar(0.55).add(v3(-0.25, -0.12, 0.8)).normalize();
+    const roll = (t) => rp.clone().addScaledVector(axis, t);
+    const pr = B.panel();
+    B.set({ slot: 3, ink: pr });
     B.loft(
-      [{ c: rp.clone().add(v3(0, 0.05, 0)), r: 0.012 }, { c: rp.clone().add(v3(0, 0.046, 0)), r: 0.021 }, { c: rp.clone().addScaledVector(ro, 0.006).add(v3(0, -0.04, 0)), r: 0.023 }, { c: rp.clone().addScaledVector(ro, 0.006).add(v3(0, -0.046, 0)), r: 0.012 }],
-      { segs: 10, path: true, capA: true, capB: true, paint: (q) => (q.i === 1 && q.j % 5 === 0 ? { slot: 5 } : null) },
+      [{ c: roll(-0.05), r: 0.018 }, { c: roll(-0.044), r: 0.034 }, { c: roll(0.02), r: 0.036 }, { c: roll(0.084), r: 0.035 }, { c: roll(0.09), r: 0.024 }],
+      { segs: 12, path: true, capA: true, capB: true, paint: (q) => (q.i === 1 ? { ink: pr + 1 } : null) },
     );
-    // a thin braided cord hanging at the left hip, with a tassel
-    const cp = torsoAt(rings, 0.862, 1.72, 0.03);
+    B.panel();
+    // the rolled end: a darker ring and its middle
+    B.set({ slot: 5, ink: B.panel() });
+    B.loft([{ c: roll(0.089), r: 0.022 }, { c: roll(0.093), r: 0.02 }], { segs: 12, path: true, capB: true });
+    B.set({ slot: 3, ink: B.panel() });
+    B.loft([{ c: roll(0.092), r: 0.011 }, { c: roll(0.097), r: 0.009 }], { segs: 8, path: true, capB: true });
+    // a tie round the roll
+    B.set({ slot: 0, ink: B.panel() });
+    B.loft([{ c: roll(0.012), r: 0.0385 }, { c: roll(0.03), r: 0.0385 }], { segs: 12, path: true });
+    // at the left hip: a braided cord with a tassel and a long thin sash
+    // tail, both swept out behind and to the left
+    const hip = rigid('Hip');
+    const cp = torsoAt(rings, 0.862, 1.72, 0.034);
+    const sweep = (p0, len, drop, way, lift) => (t) => v3(p0.x + way[0] * len * t, p0.y - drop * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.5) + lift * t * t, p0.z + way[1] * len * t);
+    const cordAt = sweep(cp, 0.3, 0.2, [0.93, -0.37], 0.035);
     const cord = [];
-    for (let k = 0; k <= 9; k++) {
-      const t = k / 9;
-      cord.push({ c: [cp.x + 0.035 * t + 0.008 * Math.sin(t * 9), cp.y - 0.25 * t, cp.z - 0.02 * t], r: 0.0058 });
-    }
+    for (let k = 0; k <= 12; k++) cord.push({ c: cordAt(k / 12), r: 0.0082 * (1 + 0.16 * Math.cos(k * Math.PI)) });
     const pc = B.panel();
-    B.set({ slot: 4, ink: pc }, rigid('Hip'));
+    B.set({ slot: 4, ink: pc }, hip);
     B.loft(cord, { segs: 5, path: true, capA: true, paint: (q) => ({ ink: pc + (q.i % 2) }) });
     B.panel();
-    const end = cord[cord.length - 1].c;
+    const e0 = cordAt(1);
+    const eD = cordAt(1).sub(cordAt(0.9)).normalize();
     B.set({ slot: 4, ink: B.panel() });
-    B.loft([{ c: end, r: 0.009 }, { c: [end[0] + 0.004, end[1] - 0.02, end[2]], r: 0.014 }, { c: [end[0] + 0.01, end[1] - 0.06, end[2]], r: 0.004 }], { segs: 6, path: true, capB: true });
+    B.loft([{ c: e0, r: 0.011 }, { c: e0.clone().addScaledVector(eD, 0.022), r: 0.017 }, { c: e0.clone().addScaledVector(eD, 0.075), r: 0.006 }], { segs: 6, path: true, capB: true });
+    const sp = torsoAt(rings, 0.868, 1.9, 0.03);
+    const sashAt = sweep(sp, 0.56, 0.26, [0.96, -0.28], 0.1);
+    const sash = [];
+    for (let k = 0; k <= 14; k++) {
+      const t = k / 14;
+      sash.push({ c: sashAt(t), r: [0.003, 0.0125 * (t > 0.86 ? lerp(1, 0.25, (t - 0.86) / 0.14) : 1)], f: [0, 1, 0.2] });
+    }
+    B.set({ slot: 6, ink: B.panel() }, hip);
+    B.loft(sash, { segs: 6, path: true, capA: true, capB: true });
     return B;
   },
 };
@@ -377,12 +498,12 @@ export const ropeBelt = {
 // ---------- great sword ----------
 // Drawn in its own frame: +Y from the pommel to the tip, the cutting edge
 // towards +Z, the spine towards -Z; the origin is the middle of the grip.
-// Slots: 0 blade, 1 spine, 2 grip wrap, 3 pommel, 4 rope, 5 edge.
-export const SWORD = { pommel: -0.2, grip: [-0.14, 0.15], blade: [0.19, 0.93], spine: -0.036, edge: 0.078, thick: 0.014 };
+// Slots: 0 blade, 1 spine, 2 grip wrap, 3 pommel, 4 rope, 5 edge, 6 strap.
+export const SWORD = { pommel: -0.215, grip: [-0.15, 0.17], blade: [0.21, 1.08], spine: -0.046, edge: 0.096, thick: 0.014 };
 function drawSword(B) {
   const G = SWORD;
   // grip, wrapped in cloth: bands
-  const N = 10;
+  const N = 11;
   const grip = [];
   for (let k = 0; k <= N; k++) grip.push({ c: [0, lerp(G.grip[0], G.grip[1], k / N), 0], r: [0.0165 + (k % 2) * 0.0016, 0.019 + (k % 2) * 0.0016] });
   const pg = B.panel();
@@ -391,54 +512,100 @@ function drawSword(B) {
   for (let i = 0; i < N; i++) B.panel();
   // pommel block
   B.set({ slot: 3, ink: B.panel() });
-  B.rbox([0, (G.pommel + G.grip[0]) / 2, 0], [0.04, G.grip[0] - G.pommel, 0.05], { n: 4, bevel: 0.01 });
+  B.rbox([0, (G.pommel + G.grip[0]) / 2, 0], [0.042, G.grip[0] - G.pommel, 0.054], { n: 4, bevel: 0.01 });
   // rope wound where the blade starts
   const pr = B.panel();
   B.set({ slot: 4, ink: pr });
   B.loft(
     [
-      { c: [0, G.grip[1] - 0.004, 0.004], r: [0.02, 0.026] }, { c: [0, G.grip[1] + 0.006, 0.006], r: [0.027, 0.04] }, { c: [0, G.grip[1] + 0.02, 0.01], r: [0.028, 0.05] },
-      { c: [0, G.grip[1] + 0.034, 0.014], r: [0.027, 0.052] }, { c: [0, G.blade[0] + 0.006, 0.018], r: [0.02, 0.05] },
+      { c: [0, G.grip[1] - 0.004, 0.004], r: [0.021, 0.028] }, { c: [0, G.grip[1] + 0.006, 0.008], r: [0.03, 0.05] }, { c: [0, G.grip[1] + 0.022, 0.014], r: [0.032, 0.064] },
+      { c: [0, G.grip[1] + 0.038, 0.02], r: [0.031, 0.068] }, { c: [0, G.blade[0] + 0.008, 0.024], r: [0.022, 0.066] },
     ],
-    { segs: 10, capA: true, capB: true, paint: (q) => ({ ink: pr + ((q.i + q.j) % 3) }) },
+    { segs: 10, capA: true, capB: true, paint: (q) => ({ ink: pr + (Math.floor((q.i * 2 + q.j) / 2) % 2) }) },
   );
   B.panel();
-  B.panel();
-  // blade: a broad single-edged slab with a slanted tip and a nicked edge
+  // blade: a long broad single-edged slab with a slanted tip and a nicked edge
   const y0 = G.blade[0];
   const y1 = G.blade[1];
   const e = G.edge;
   const outline = [
-    [y0, G.spine], [y1 - 0.005, G.spine], [y1, G.spine + 0.012], [y1 - 0.075, e - 0.004],
-    [0.7, e], [0.69, e - 0.009], [0.675, e], [0.5, e], [0.492, e - 0.007], [0.48, e], [0.33, e], [0.318, e - 0.011], [0.3, e - 0.002], [y0 + 0.03, e - 0.002], [y0, e - 0.03],
+    [y0, G.spine], [y1 - 0.005, G.spine], [y1, G.spine + 0.014], [y1 - 0.1, e - 0.004],
+    [0.8, e], [0.79, e - 0.01], [0.774, e], [0.57, e], [0.561, e - 0.008], [0.548, e], [0.37, e], [0.357, e - 0.012], [0.338, e - 0.002], [y0 + 0.034, e - 0.002], [y0, e - 0.036],
   ];
   B.set({ slot: 0, ink: B.panel() });
   B.prism(outline, { at: [0, 0, 0], u: [0, 1, 0], v: [0, 0, 1], d: G.thick, bevel: 0.004, side: { slot: 5 } });
   // the darker spine: a thicker bar along the back
   B.set({ slot: 1, ink: B.panel() });
-  B.prism([[y0, G.spine - 0.002], [y1 - 0.03, G.spine - 0.002], [y1 - 0.05, G.spine + 0.02], [y0, G.spine + 0.02]], { at: [0, 0, 0], u: [0, 1, 0], v: [0, 0, 1], d: G.thick + 0.007, bevel: 0.003 });
+  B.prism([[y0, G.spine - 0.002], [y1 - 0.034, G.spine - 0.002], [y1 - 0.058, G.spine + 0.024], [y0, G.spine + 0.024]], { at: [0, 0, 0], u: [0, 1, 0], v: [0, 0, 1], d: G.thick + 0.007, bevel: 0.003 });
 }
 // Where the sword sits when slung on the back: grip up over the right
-// shoulder, tip down by the left hip, flat against the cape.
-export const BACK = { mid: [0.055, 0.88, -0.29], dir: [0.45, -0.893, -0.075], at: 0.56 };
-export function backMatrix() {
-  const d = v3(...BACK.dir).normalize();
-  const z = new THREE.Vector3().crossVectors(d, v3(0, 0, 1)).normalize(); // the edge, lying in the plane of the back
-  const x = new THREE.Vector3().crossVectors(d, z);
-  const o = v3(...BACK.mid).addScaledVector(d, -BACK.at);
-  return new THREE.Matrix4().makeBasis(x, d, z).setPosition(o);
+// shoulder, tip down behind the left hip, its flat lying on the cape. The
+// place is measured from the cape's own back: the sword is laid on a line
+// from the right shoulder blade to the left of the hem, then stood off just
+// far enough that nothing under it touches (BACK.gap is the clearance).
+// (It is carried in the same fixed shares as the cape, so the two move as one.)
+// (These numbers were searched in Node for a place that nothing passes through in Ride Idle, Push, Ollie and Walk.)
+export const BACK = { up: [3.9, 0.18], low: [3.1, 1.0], at: 0.3, gap: 0.012, hold: HANG };
+let backAt = null;
+export function backMatrix(rig) {
+  if (backAt) return backAt.clone();
+  const up = capeAt(...BACK.up);
+  const low = capeAt(...BACK.low);
+  const d = low.clone().sub(up).normalize();
+  const o = up.clone().addScaledVector(d, -BACK.at);
+  // everything of the cape and its sleeves that the sword could lie on (rest pose)
+  const top = wrapTunic.build(rig);
+  const pts = [];
+  for (let i = 0; i < top.slot.length; i++) {
+    if (top.slot[i] !== 1 && top.slot[i] !== 3) continue;
+    if (top.pos[i * 3 + 2] > 0) continue;
+    pts.push(v3(top.pos[i * 3], top.pos[i * 3 + 1], top.pos[i * 3 + 2]));
+  }
+  const n0 = v3(0, 0, -1);
+  n0.addScaledVector(d, -n0.dot(d)).normalize();
+  const side = new THREE.Vector3().crossVectors(d, n0);
+  const p = v3(0, 0, 0);
+  let best = null;
+  // try the sword rolled a little either way about its own length, and keep the roll that lies closest
+  for (let k = -12; k <= 12; k++) {
+    const roll = k * 0.03;
+    const x = n0.clone().multiplyScalar(Math.cos(roll)).addScaledVector(side, Math.sin(roll)); // out of the back
+    const z = new THREE.Vector3().crossVectors(x, d).normalize(); // the edge, lying in the plane of the back
+    const inv = new THREE.Matrix4().makeBasis(x, d, z).setPosition(o).invert();
+    let most = -1;
+    const under = [];
+    for (const q of pts) {
+      p.copy(q).applyMatrix4(inv);
+      const blade = p.y > SWORD.blade[0] && p.y < SWORD.blade[1] && p.z > SWORD.spine - 0.006 && p.z < SWORD.edge + 0.006;
+      const grip = p.y > SWORD.pommel && p.y <= SWORD.blade[0] && Math.abs(p.z) < 0.034;
+      if (!blade && !grip) continue;
+      most = Math.max(most, p.x + (grip ? 0.012 : 0));
+      if (blade) under.push(p.x);
+    }
+    const mean = under.reduce((s, v) => s + (most - v), 0) / Math.max(1, under.length);
+    if (!best || mean < best.mean) best = { mean, x, z, most };
+  }
+  const stand = best.most + BACK.gap + (SWORD.thick + 0.007) / 2;
+  backAt = new THREE.Matrix4().makeBasis(best.x, d, best.z).setPosition(o.addScaledVector(best.x, stand));
+  return backAt.clone();
 }
-// Where it sits in the right hand: the grip lies across the palm, the
-// blade leaves on the thumb side, the edge the way the knuckles point.
+// Where it sits in the right hand: the grip runs through the closed
+// fingers, the blade leaves on the thumb side, the edge the way the
+// knuckles point. The hand holds the top of the grip, under the rope.
+export const HOLD = 0.1; // how far up the grip the hand is
 export function handMatrix(rig) {
-  const m = new THREE.Matrix4().makeBasis(v3(-1, 0, 0), v3(0, 0, 1), v3(0, 1, 0)).setPosition(v3(-0.034, 0.07, 0));
-  return rig.mat('HandR').multiply(m);
+  const at = v3(...GRIP).applyMatrix4(rig.mat('HandL'));
+  at.x = -at.x; // the same place in the right hand
+  const hand = rig.mat('HandR');
+  at.applyMatrix4(hand.clone().invert());
+  const m = new THREE.Matrix4().makeBasis(v3(-1, 0, 0), v3(0, 0, 1), v3(0, 1, 0)).setPosition(at.add(v3(0, 0, -HOLD)));
+  return hand.multiply(m);
 }
 const SWORD_WAYS = {
-  Steel: ['#c9ccd2', '#6d7480', '#cfcabd', '#e3ded2', '#b08a55', '#eef0f2'],
-  Dark: ['#6d7480', '#2b2d33', '#3a3d46', '#8b93a6', '#8a2f33', '#aeb6bd'],
+  Steel: ['#c9ccd2', '#6d7480', '#cfcabd', '#e3ded2', '#b08a55', '#eef0f2', '#5a3d2a'],
+  Dark: ['#6d7480', '#2b2d33', '#3a3d46', '#8b93a6', '#8a2f33', '#aeb6bd', '#23252b'],
 };
-const SWORD_SLOTS = ['blade', 'spine', 'wrap', 'pommel', 'rope', 'edge'];
+const SWORD_SLOTS = ['blade', 'spine', 'wrap', 'pommel', 'rope', 'edge', 'strap'];
 export const swordBack = {
   name: 'Sword on back',
   group: 'sword',
@@ -446,8 +613,22 @@ export const swordBack = {
   ways: SWORD_WAYS,
   build(rig) {
     const B = new Build(rig);
-    B.set({}, rigid('Chest'));
-    B.with(backMatrix(), () => drawSword(B));
+    B.set({}, () => BACK.hold);
+    B.with(backMatrix(rig), () => drawSword(B));
+    // the strap it hangs from: over the right shoulder by the neck, across the chest, under the left arm
+    const rows = [];
+    for (let k = 0; k <= 56; k++) {
+      const a = (k / 56) * Math.PI * 2;
+      const y = 1.035 - 0.098 * Math.sin(a);
+      const row = [];
+      for (const dy of [0.013, 0, -0.013]) {
+        const v = Math.min(1, Math.max(0, (CAPE.top - (y + dy)) / (CAPE.top - (0.93 - 0.045 * Math.sin(a / 2) ** 2))));
+        row.push(capeAt(a, v, dy === 0 ? 0.0075 : 0.004));
+      }
+      rows.push(row);
+    }
+    B.set({ slot: 6, ink: B.panel() }, () => HANG);
+    sheet(B, rows, outOf);
     return B;
   },
 };

@@ -337,7 +337,7 @@ export const PICTURE = {
   feet: { L: { x: 0.135, z: -0.07, yaw: 40 }, R: { x: -0.15, z: 0.075, yaw: -14 } },
   sole: 0.146, kneeOut: 0.05,
   // right arm: where the hand joint is, where the elbow leans, and the way the blade points
-  right: { hand: [-0.16, 0.03, 0.2], pole: [-0.26, -0.2, 0.04], blade: [0.28, 0.32, -0.93] },
+  right: { hand: [-0.2, -0.03, 0.16], pole: [-0.26, -0.2, 0.04], blade: [0.3, 0.15, -0.7] },
   // left arm: hanging, a little out and forward, elbow leaning back
   left: { hand: [0.085, -0.378, 0.065], pole: [0.14, -0.2, -0.1] },
   board: { x: 0.62, z: -0.12 },
@@ -432,7 +432,7 @@ export function makePicture(rest, P = PICTURE) {
   tracks.push(new THREE.QuaternionKeyframeTrack('Board.quaternion', one, new Float32Array(rootQ.clone().invert().toArray())));
   return {
     name: 'Picture pose', clip: new THREE.AnimationClip('Picture pose', 1, tracks), board: 'hidden',
-    say: 'A still pose made in our own code to match the swordsman picture. A worn sword moves to the shoulder for it and back to the back for every other motion. Fingers have no joints, so the hand does not close round the grip.',
+    say: 'A still pose made in our own code to match the swordsman picture. A worn sword moves to the shoulder for it and back to the back for every other motion. The hands are made closed (there are no finger joints), and the grip passes through the right fist.',
     note: 'Static pose, one key per track. Code-made, not yet seen rendered in a browser.',
   };
 }

@@ -365,6 +365,33 @@ export class Build {
   // The finished piece: a geometry bound to the rig's joint order.
   finish() {
     const n = this.pos.length / 3;
+    // Wind every triangle to agree with its own normals. (Mirrored halves
+    // and some caps came out wound the other way; the look turns the normal
+    // round on a back-wound face, so those were shaded inside out.)
+    {
+      const P = this.pos;
+      const Nn = this.nor;
+      const I = this.idx;
+      for (let t = 0; t < I.length; t += 3) {
+        const a = I[t] * 3;
+        const b = I[t + 1] * 3;
+        const c = I[t + 2] * 3;
+        const ux = P[b] - P[a];
+        const uy = P[b + 1] - P[a + 1];
+        const uz = P[b + 2] - P[a + 2];
+        const vx = P[c] - P[a];
+        const vy = P[c + 1] - P[a + 1];
+        const vz = P[c + 2] - P[a + 2];
+        const fx = uy * vz - uz * vy;
+        const fy = uz * vx - ux * vz;
+        const fz = ux * vy - uy * vx;
+        const d = fx * (Nn[a] + Nn[b] + Nn[c]) + fy * (Nn[a + 1] + Nn[b + 1] + Nn[c + 1]) + fz * (Nn[a + 2] + Nn[b + 2] + Nn[c + 2]);
+        if (d < 0) {
+          I[t + 1] = c / 3;
+          I[t + 2] = b / 3;
+        }
+      }
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
@@ -404,8 +431,16 @@ export class Build {
 
 // Colour and panel ids for one wearer, on a private copy of a piece.
 // colours: one hex per slot. seed: keeps two pieces' panels apart.
-export function dress(source, colours, seed) {
+// skin: the slots that are bare skin; their vertices are marked -1 in
+// 'screen' (unless they already carry a drawn face), which the look reads
+// to shade skin warmly.
+export function dress(source, colours, seed, skin) {
   const g = source.clone();
+  if (skin && skin.length) {
+    const sl = g.getAttribute('slot');
+    const sc = g.getAttribute('screen');
+    for (let i = 0; i < sl.count; i++) if (sc.getX(i) === 0 && skin.includes(Math.round(sl.getX(i)))) sc.setX(i, -1);
+  }
   const slot = g.getAttribute('slot');
   const panel = g.getAttribute('panel');
   const n = slot.count;

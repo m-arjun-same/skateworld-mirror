@@ -1,9 +1,9 @@
 // One rider: its own copy of the kept skeleton, what it wears, its body
 // shape and its motion. No page code in here, so it runs in Node.
 import * as THREE from 'three';
-import { dress } from './kit.js?v=10';
-import { geometryOf } from './parts.js?v=10';
-import { Shaper, Kept } from './shape.js?v=10';
+import { dress } from './kit.js?v=11';
+import { geometryOf } from './parts.js?v=11';
+import { Shaper, Kept } from './shape.js?v=11';
 
 export const SLOTS = ['head', 'top', 'bottom', 'feet'];
 let seeds = 1;
@@ -131,7 +131,7 @@ export class Character {
     const ctx = { head: this.worn.head ? this.worn.head.piece : null };
     const { geometry, triangles } = geometryOf(this.rig, piece, ctx);
     const colours = piece.ways[way] || Object.values(piece.ways)[0];
-    const mesh = new THREE.SkinnedMesh(dress(geometry, colours, seeds++), this.materialFor(slot, piece));
+    const mesh = new THREE.SkinnedMesh(dress(geometry, colours, seeds++, piece.skin), this.materialFor(slot, piece));
     mesh.name = `${slot}:${piece.name}`;
     mesh.frustumCulled = false;
     mesh.castShadow = true;
